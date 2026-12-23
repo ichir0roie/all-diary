@@ -1,0 +1,91 @@
+# PR ごとに、型・lint・テスト・ビルドを確かめる。デプロイはしない(main へのマージで deploy-api.yml と Amplify が行う)。
+# 秘密・変数・本番の db は使わない。テストの db は infra_local/postgres.sh が Docker で用意する空の PostgreSQL。
+name: pr-checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+      PYTHONPATH: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: install
+        run: |
+          pipx install 'uv>=0.9'
+          uv venv --python "$(cat .python-version)" .venv
+          uv pip install --python .venv/bin/python -r requirements.txt
+
+      - name: ruff
+        run: uvx ruff check .
+
+      - name: pyright
+        if: ${{ !cancelled() }}
+        run: npx -y pyright --pythonpath .venv/bin/python
+
+      - name: pytest
+        if: ${{ !cancelled() }}
+        run: .venv/bin/python -m pytest tests
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: gui/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # node の版は amplify.yml に合わせる
+      - name: node 24
+        run: |
+          . "$NVM_DIR/nvm.sh"
+          nvm install 24
+          dirname "$(nvm which 24)" >> "$GITHUB_PATH"
+
+      - run: npm ci
+
+      - name: typecheck
+        run: npm run typecheck
+
+      - name: lint
+        if: ${{ !cancelled() }}
+        run: npm run lint
+
+      # ユーザープールの変数が無いので、ログインを掛けない形で建つ。建つことだけを確かめ、成果物は使わない
+      - name: build
+        if: ${{ !cancelled() }}
+        run: npm run build
+
+  infra:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: npm ci
+
+      - name: typecheck
+        run: npm run typecheck
