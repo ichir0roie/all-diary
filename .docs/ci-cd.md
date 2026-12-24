@@ -47,6 +47,7 @@ Settings → Secrets and variables → Actions の **Variables**:
 
 - CDK は関数を `diary-api:main` のイメージで作り、自分ではイメージを建てない。`cdk deploy` は template の `ImageUri` が変わらない限りコードに触れないので、
   CI が差し替えたイメージは、そのあとの `cdk deploy` でも戻らない
+- 書いていない日の知らせを送る関数(`DiaryReminder`、`infra/lambda/reminder`)は CDK だけが持つ。直したら手元から `npx cdk deploy DiaryReminder`
 - CI からは `cdk deploy` を流さない。CI の権限を ECR への push とその関数のコードの差し替えだけに絞る
   (`cdk deploy` を許すと、bootstrap の実行ロールを通してアカウントを何でも変えられるようになり、synth のときに読む合言葉も CI に渡すことになる)
 - 最初の一回は、関数を作る前に手元で建てて `main` の tag で push する(関数が無いと、CI の `update-function-code` が落ちる)。

@@ -19,6 +19,9 @@ db の触り方(入口越し・読み取り)は `.claude/docs/db.md` を見る�
 他の人の行は、無い行と同じに扱う(`UnknownRecordError`。API では 404)。API では、画面の route handler が確かめた人を
 `x-diary-user` で渡す(`gui/api/user.py`)。
 
+例外は、書いていない日の知らせを送る側(`infra/lambda/reminder`)だけが呼ぶ `ClaimDueReminders` と `ForgetEndpoints`。全員の知らせを扱うので、
+API でも `/internal/*` に分けて置き、送る側の合言葉だけを通す。日記の本文は返さない。
+
 ## 引数とレスポンス
 
 行の中身を渡す引数は、dict や JSON の文字列ではなく pydantic のモデルで渡す。モデルは領域ごとの
@@ -39,6 +42,7 @@ db の触り方(入口越し・読み取り)は `.claude/docs/db.md` を見る�
 | `CommitTag` | `tag.form.TagCreateForm` |
 | `UpdateTag` | `tag.form.TagUpdateForm` |
 | `SetDiaryTag` / `SetCommentTag` | `tag.form.TagChoiceForm` |
+| `SetReminder` | `reminder.form.ReminderForm` |
 
 (モジュールはどれも `data_access_logic.` を頭に付ける)
 
@@ -61,8 +65,8 @@ db の触り方(入口越し・読み取り)は `.claude/docs/db.md` を見る�
 | 「未来の自分へ日記を送って」 | `diary.send_future_diary.SendFutureDiary(user_id, FutureDiaryCreateForm(text=…, deliver_on=date(…)))`。`deliver_on`(明日より後)の日本時間 0 時を `time` に、今を `written_at` に入れる。届くまでは封をし、どの入口も読まない・書き直さない・コメントを足さない(`common_query.delivered` / `own_diary`) |
 | 「まだ届いていない日記は?」 | `diary.list_future_diaries.ListFutureDiaries(user_id)`。届く時刻と書いた時刻だけ(本文は返さない) |
 | 「◯年前の今日の日記」「毎年のこの日」 | `diary.list_on_this_day.ListOnThisDay(user_id, day, around_days=0)`。`day` と同じ月日の前後 `around_days` 日(30 まで)の日記を、書き始めた年から `day` の年まで、新しい年から年ごとに返す。日記の無い年も空で返す。2 月 29 日はうるう年でない年では 2 月 28 日 |
+| 「何日続けて書いている?」「最長で何日?」 | `habit.read_habit.ReadHabit(user_id)`。今続いている日数(今日まだ書いていなければ昨日まで)・いちばん長く続いた期間・書いた日の数と、この 6 週間で書いた日。未来へ送った日記は書いた日に、書き足した過去の日記はその日記の日に数える。本文は返さない |
 | 「日ごとに何件書いた?」 | `diary.count_diaries_by_day.CountDiariesByDay(user_id, start_date=None, end_date=None)`。日本時間の暦の日ごとの件数と文字数。書いた日だけ。本文は返さない |
-| 「何日続けて書いている?」「最長で何日?」 | `diary.read_habit.ReadHabit(user_id)`。今続いている日数(今日まだ書いていなければ昨日まで)・いちばん長く続いた期間・書いた日の数と、この 6 週間で書いた日。未来へ送った日記は書いた日に、書き足した過去の日記はその日記の日に数える。本文は返さない |
 | 「この日記に似た日記」 | `diary.list_similar_diaries.ListSimilarDiaries(user_id, diary_id, limit=50)`。その日記の本文で `SearchSimilarDiaries` を回し、元の日記は除く。他の人の日記・まだ届いていない日記は `UnknownRecordError` |
 | 「この文章に似た日記」 | `diary.search_similar_diaries.SearchSimilarDiaries(user_id, text, limit=50, exclude_diary_id=None)`。文章を二文字の組に切り(ひらがなだけの組・句読点をまたぐ組は捨てる)、その人の日記にどれだけ出るかで重みを付けて、重みの 3 割以上が出てくる日記を似ているとする。`{"total", "diaries": [{"score", "diary"}]}` を似ている順に返す |
 | 「この日記のコメント」 | `comment.list_comments.ListComments(user_id, diary_id)` |
@@ -78,6 +82,9 @@ db の触り方(入口越し・読み取り)は `.claude/docs/db.md` を見る�
 | 「本文にこのタグの名前がある日記にタグを付けて」 | `diary.tag_diaries_by_text.TagDiariesByText(user_id, tag_ids)`。本文に `tag_ids` のタグのどれかの名前が含まれ、まだタグの無い日記に、`CommitDiary` と同じ決まり(本文に名前が含まれる自分のタグのうち名前の長いもの)でタグを付ける。タグの付いた日記・まだ届いていない日記は変えない。`{"diaries": 付けた数}` を返す |
 | 「この日記にタグを付けて」「タグを外して」 | `diary.set_diary_tag.SetDiaryTag(user_id, diary_id, TagChoiceForm(tag_id=…))`。日記に付くタグは一つ。`tag_id=None` で外す。自分のタグだけ付けられる。まだ届いていない日記には付けられない |
 | 「このコメントにタグを付けて」 | `comment.set_comment_tag.SetCommentTag(user_id, comment_id, TagChoiceForm(tag_id=…))`。決まりは `SetDiaryTag` と同じ |
+| 「書いていない日の知らせはどの端末に付いている?」 | `reminder.list_reminders.ListReminders(user_id)`。端末(ブラウザの購読)ごとの届け先と時刻 |
+| 「知らせの時刻を変えて」「この端末の知らせをやめて」 | `reminder.set_reminder.SetReminder(user_id, ReminderForm(endpoint=…, p256dh=…, auth=…, remind_at=…))`(届け先が同じなら時刻を変える)、`reminder.delete_reminder.DeleteReminder(user_id, reminder_id)`。新しく付けるのは、ブラウザの許可が要るので画面から |
+| (人の依頼では呼ばない)今送る知らせを引き取る・もう無い届け先を消す | `reminder.claim_due_reminders.ClaimDueReminders()`・`reminder.forget_endpoints.ForgetEndpoints(endpoints)`。引き取ると今日の分は済んだことになり、もう届かない |
 | 「日記の CSV を取り込んで」「前の db から移して」 | `csv_file.import_diary_csv.ImportDiaryCsv(user_id, csv_text)`。列は `id,text,time`、未来へ送った日記は `written_at` も(以前の CSV の `user_id` の列は読まない)。時刻は `2021-01-02 09:00:00.000000` のような日本時間か、時差付きの ISO 8601。CSV の `id` は `migration_id` に残す。時刻と本文が同じ日記は、CSV の中では先の行を取り、db に既にあれば足さない(取り込み直しても重ならない)。`{"added", "skipped"}` を返す |
 | 「コメントの CSV を取り込んで」 | `csv_file.import_comment_csv.ImportCommentCsv(user_id, csv_text)`。列は `id,diary_id,text,time`。`diary_id` は日記の CSV の `id` で、先に取り込んだ日記(`migration_id`)を指す。指す日記が無ければ一件も足さずに止まる |
 | 「以前の db ファイルに誰の日記が入っている?」 | `legacy_db.summarize_legacy_db.SummarizeLegacyDb(sqlite_bytes)`。以前の API の SQLite の db ファイル(`open(path, "rb").read()`)の、人(以前の Cognito のユーザーの sub)ごとの日記・コメントの件数と期間。db(RDS)には触れない |

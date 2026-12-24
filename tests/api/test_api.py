@@ -168,13 +168,6 @@ def test_diary_counts(client, book):
     assert [(day["day"], day["diaries"]) for day in response.json()] == [("2024-07-01", 1), ("2024-07-02", 1)]
 
 
-def test_habit(client, book):
-    response = client.get("/api/habit", headers=as_user(book.user_id))
-
-    assert response.status_code == 200
-    assert response.json()["longest"] == {"days": 3, "start_date": "2024-07-01", "end_date": "2024-07-03"}
-
-
 def test_similar_diaries(client, book):
     created = client.post("/api/diaries", json={"text": "駅前の本屋に寄った"}, headers=as_user(book.user_id))
     response = client.post("/api/diaries/similar", json={"text": "駅前の本屋"}, headers=as_user(book.user_id))
@@ -182,6 +175,33 @@ def test_similar_diaries(client, book):
     assert response.status_code == 200
     assert response.json()["total"] == 1
     assert response.json()["diaries"][0]["diary"]["id"] == created.json()["id"]
+
+
+def test_habit(client, book):
+    response = client.get("/api/habit", headers=as_user(book.user_id))
+
+    assert response.status_code == 200
+    assert response.json()["longest"] == {"days": 3, "start_date": "2024-07-01", "end_date": "2024-07-03"}
+
+
+def test_reminders(client, book, monkeypatch):
+    # RFC 8291 の例の鍵
+    reminder = {"endpoint": f"https://fcm.googleapis.com/fcm/send/{book.user_id}", "remind_at": "21:00", "auth": "BTBZMqHH6r4Tts7J_aSIgg",
+                "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"}
+    user = as_user(book.user_id)
+
+    added = client.put("/api/reminders", json=reminder, headers=user)
+    not_set_up = client.get("/api/reminders", headers=user)
+    monkeypatch.setattr("gui.api.app._PUSH_PUBLIC_KEY", "public")
+    listed = client.get("/api/reminders", headers=user)
+    claimed = client.post("/internal/reminders/claim")
+    deleted = client.delete(f"/api/reminders/{added.json()['id']}", headers=user)
+
+    assert added.status_code == 200
+    assert not_set_up.json() == {"public_key": None, "reminders": []}
+    assert listed.json() == {"public_key": "public", "reminders": [added.json()]}
+    assert claimed.status_code == 200
+    assert deleted.json() == {"reminders": 1}
 
 
 def test_similar_to_diary(client, book):

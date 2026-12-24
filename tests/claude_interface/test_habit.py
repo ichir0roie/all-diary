@@ -4,7 +4,7 @@ from datetime import date, datetime, time, timedelta
 import pytest
 
 from data_access_logic.constants import JST
-from data_access_logic.diary.read_habit import ReadHabit
+from data_access_logic.habit.read_habit import ReadHabit
 from data_access_logic.query.habit_query import runs
 from db.schema import Diary, get_env_session
 

@@ -13,8 +13,10 @@ export type DeletedDiary = components["schemas"]["DeletedDiary"];
 export type DeletedComment = components["schemas"]["DeletedComment"];
 export type FutureDiaryRecord = components["schemas"]["FutureDiaryRecord"];
 export type OnThisDayYear = components["schemas"]["OnThisDayYear"];
-export type DayCount = components["schemas"]["DayCount"];
 export type Habit = components["schemas"]["Habit"];
+export type Reminders = components["schemas"]["Reminders"];
+export type ReminderRecord = components["schemas"]["ReminderRecord"];
+export type DayCount = components["schemas"]["DayCount"];
 export type SimilarDiaries = components["schemas"]["SimilarDiaries"];
 export type TagRecord = components["schemas"]["TagRecord"];
 export type TagUsage = components["schemas"]["TagUsage"];
@@ -129,6 +131,15 @@ export const countDiariesByDay = () => api<DayCount[]>("/api/diary-counts");
 
 /** 日記を続けて書いている日数と、書いた日 */
 export const readHabit = () => api<Habit>("/api/habit");
+
+/** 書いていない日の知らせを端末ごとに。`public_key` が null なら、API が知らせを用意していない */
+export const listReminders = () => api<Reminders>("/api/reminders");
+
+/** 端末(ブラウザの購読)に知らせを付ける。既に付いていれば時刻を変える */
+export const setReminder = (reminder: { endpoint: string; p256dh?: string; auth?: string; remind_at: string }) =>
+  api<ReminderRecord>("/api/reminders", { method: "PUT", body: JSON.stringify(reminder) });
+
+export const deleteReminder = (reminderId: number) => request(`/api/reminders/${reminderId}`, { method: "DELETE" });
 
 export const readDiary = (diaryId: number) => api<DiaryRecord>(`/api/diaries/${diaryId}`);
 

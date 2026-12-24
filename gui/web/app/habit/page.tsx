@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import ReminderPanel from "@/components/ReminderPanel";
 import { readHabit, type Habit } from "@/lib/api";
 import { addDays, slashDay, weekday } from "@/lib/date";
 import { T } from "@/lib/text";
 
 const WEEKS = 6;
 
-/** 日記を書く習慣。続けて書いている日数・いちばん長く続いた日数・書いた日の数と、この 6 週間のうち書いた日 */
+/** 日記を書く習慣。続けて書いている日数・いちばん長く続いた日数・書いた日の数と、この 6 週間のうち書いた日。書いていない日の知らせもここで付ける */
 export default function HabitPage() {
   const [habit, setHabit] = useState<Habit | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -29,6 +30,7 @@ export default function HabitPage() {
       {error && <div className="status error">{T.cannotReachApi(error)}</div>}
       {habit === null && !error && <div className="status info">{T.loading}</div>}
       {habit && <Record habit={habit} />}
+      <ReminderPanel />
     </div>
   );
 }

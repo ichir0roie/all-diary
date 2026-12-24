@@ -5,8 +5,8 @@ from datetime import timedelta
 
 from sqlalchemy.orm import Session
 
-from data_access_logic.diary.record import Habit, Streak
 from data_access_logic.entrypoint import SessionEntrypoint
+from data_access_logic.habit.record import Habit, Streak
 from data_access_logic.query.habit_query import current_streak, run_length, runs, today, written_days
 
 # 画面が並べる、今週までの 6 週間を覆う日数

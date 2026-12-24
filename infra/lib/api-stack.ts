@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
 import * as ec2 from "aws-cdk-lib/aws-ec2";
@@ -8,18 +7,22 @@ import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as logs from "aws-cdk-lib/aws-logs";
 import * as ssm from "aws-cdk-lib/aws-ssm";
 import type { Construct } from "constructs";
-import { api, appDatabaseUser, databaseName, parameterPrefix } from "./config.js";
+import { api, apiKeyParameter, appDatabaseUser, databaseName, parameterPrefix, readParameter } from "./config.js";
 import type { DiaryData } from "./data-stack.js";
 
 interface DiaryApiStackProps extends StackProps {
   data: DiaryData;
   // 置く private subnet。省けば VPC の isolated subnet 全部
   functionSubnetIds?: string[];
+  // 書いていない日の知らせ(DiaryReminder)の公開鍵。省けば、API は知らせを使わない
+  pushPublicKey?: string;
 }
 
 // API(gui/api)の Lambda を VPC の中に置く。NAT も Secrets Manager・SSM の VPC エンドポイントも置かず、
 // db へは IAM データベース認証のトークン(Lambda の中で署名する)で繋ぐ
 export class DiaryApiStack extends Stack {
+  readonly api: { functionArn: string; url: string };
+
   constructor(scope: Construct, id: string, props: DiaryApiStackProps) {
     super(scope, id, props);
     const { vpc, db } = props.data;
@@ -74,7 +77,8 @@ export class DiaryApiStack extends Stack {
           `postgresql+psycopg://${appDatabaseUser}@${db.endpoint}:${db.port}/${databaseName}?sslmode=require`,
         DIARY_DATABASE_IAM_AUTH: "1",
         // 鍵の本体は template に載せず、SHA-256 だけを渡す(gui/api/app.py が届いた鍵のハッシュと比べる)
-        DIARY_API_KEYS: `gui=sha256:${createHash("sha256").update(readApiKey("gui")).digest("hex")}`,
+        DIARY_API_KEYS: [hashedKey("gui"), ...(props.pushPublicKey ? [hashedKey("reminder")] : [])].join(","),
+        ...(props.pushPublicKey ? { DIARY_PUSH_PUBLIC_KEY: props.pushPublicKey } : {}),
       },
     });
     // 署名の無い要求は関数が起きる前に Lambda が弾くので、URL を叩かれ続けても料金もログも生まれない。
@@ -103,6 +107,7 @@ export class DiaryApiStack extends Stack {
       stringValue: amplifyComputeRole.roleArn,
     });
     new CfnOutput(this, "AmplifyComputeRoleArn", { value: amplifyComputeRole.roleArn });
+    this.api = { functionArn: fn.functionArn, url: url.url };
   }
 }
 
@@ -123,13 +128,8 @@ export function grantInvokeViaFunctionUrl(role: iam.Role, functionArn: string): 
 
 // 鍵の値は SSM の SecureString に置き、git には入れない。deploy のときに読み、ハッシュにして Lambda の環境変数に渡す
 // (VPC の中の Lambda は、エンドポイント無しでは SSM を読めないため)
-function apiKeyParameter(caller: "gui"): string {
-  return `${parameterPrefix}/api-keys/${caller}`;
-}
-
-function readApiKey(caller: "gui"): string {
-  return execFileSync("aws", [
-    "ssm", "get-parameter", "--name", apiKeyParameter(caller), "--with-decryption",
-    "--query", "Parameter.Value", "--output", "text",
-  ], { encoding: "utf-8" }).trim();
+function hashedKey(caller: "gui" | "reminder"): string {
+  const key = readParameter(apiKeyParameter(caller));
+  if (!key) throw new Error(`SSM の ${apiKeyParameter(caller)} が無い(.docs/aws-deploy.md)`);
+  return `${caller}=sha256:${createHash("sha256").update(key).digest("hex")}`;
 }

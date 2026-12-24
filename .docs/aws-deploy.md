@@ -74,6 +74,7 @@ npx cdk deploy    # 当てる
 | `DiaryData` | 手元の道具とほかのスタックが引く値を、SSM パラメータ `/diary/*` に置く(db のエンドポイント・ポート・db 名・マスターの秘密の ARN、踏み台と EC2 Instance Connect Endpoint の ID) |
 | `DiaryCi` | ECR リポジトリ `diary-api`、GitHub の OIDC プロバイダ、CI のロール `github-all-diary-deploy`([ci-cd.md](ci-cd.md)) |
 | `DiaryApi` | Lambda `diary-api`(VPC の中)・関数 URL・セキュリティグループ・実行ロール・ログの出し先(保存 2 週間)・Amplify の SSR が関数 URL を呼ぶロール。関数 URL は SSM の `/diary/api/function-url` にも出す |
+| `DiaryReminder` | 書いていない日の知らせを送る Lambda `diary-reminder`(VPC の外)と、それを 30 分ごとに起こす EventBridge の規則。知らせの鍵を置いたときだけ建つ(下の「書いていない日の知らせ」) |
 | `DiaryAuth` | 画面のログインに使う Cognito のユーザープール(料金区分 Lite)と、画面用のアプリクライアント。ID は SSM の `/diary/auth/user-pool-id`・`/diary/auth/user-pool-client-id` に出す |
 
 GitHub の OIDC プロバイダはアカウントに一つしか作れない。ai-novel-core の `NovelCi` が作り済みなら、`existing.githubOidcProviderArn` に
@@ -151,6 +152,31 @@ GitHub の OIDC プロバイダはアカウントに一つしか作れない。a
    `aws cognito-idp admin-create-user --user-pool-id <ユーザープールの ID> --username <メールアドレス> --user-attributes Name=email,Value=<メールアドレス> Name=email_verified,Value=true`
 5. 以前の日記を移す([migration.md](migration.md#データを移す))
 6. 以降は `main` への push で Amplify が建て直す
+
+## 書いていない日の知らせ
+
+今日まだ日記を書いていない人の端末へ、選んだ時刻に Web Push で知らせる。使わなければ何もしなくてよい(画面の `/habit` には、用意していないと出る)。
+
+```
+EventBridge(30 分ごと)─▶ Lambda diary-reminder(VPC の外)─関数 URL─▶ diary-api の /internal/reminders/*(誰に送るか)
+                                     └─▶ ブラウザのプッシュサービス(Google・Mozilla・Apple・Microsoft)─▶ 端末
+```
+
+`diary-api` は NAT の無い VPC の中にいて外へ出られないので、送る所だけを別の関数に分けてある。外部のサービスとの契約は要らない。
+
+1. 表 `reminder` を足すマイグレーションを当てる([ci-cd.md](ci-cd.md#マイグレーション))
+2. `infra` で、鍵を作って SSM に置く(`/diary/push/vapid`・`/diary/api-keys/reminder`・`/diary/push/public-key`)。連絡先は、プッシュサービスが
+   送り方に困ったときの宛先で、知らせに添えてプッシュサービスへ送られる
+
+   ```
+   npx tsx bin/push-keys.ts mailto:<メールアドレス>
+   ```
+
+3. `npx cdk deploy DiaryApi DiaryReminder`
+4. 使う端末で画面の「Habit」を開き、時刻を選んで「Remind me」を押す。iPhone・iPad は、先にホーム画面に入れてそこから開く
+
+届かないときは、`diary-reminder` のログを見る(引き取った数・送れた数・プッシュサービスの答えが出る)。やめるときは
+`npx cdk destroy DiaryReminder` のあと、`/diary/push/public-key` を消して `DiaryApi` を deploy する。
 
 ## 守り
 
