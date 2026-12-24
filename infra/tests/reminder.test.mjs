@@ -5,7 +5,7 @@ import { message, remind, restOfDay } from "../lambda/reminder/remind.mjs";
 import { signed } from "../lambda/reminder/sigv4.mjs";
 import { encrypt, publicKeyOf, vapidAuthorization } from "../lambda/reminder/webpush.mjs";
 
-// RFC 8291 の 5 節の例
+// RFC 8291 の 5 節に載っている例。公開されている値で、秘密ではない
 const DEVICE = {
   p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
   auth: "BTBZMqHH6r4Tts7J_aSIgg",

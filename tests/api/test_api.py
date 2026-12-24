@@ -1,4 +1,5 @@
 """API(`gui/api/app.py`)。エンドポイントごとに、なるべく多くの値を渡す一件を通す。"""
+import base64
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 
@@ -185,9 +186,8 @@ def test_habit(client, book):
 
 
 def test_reminders(client, book, monkeypatch):
-    # RFC 8291 の例の鍵
-    reminder = {"endpoint": f"https://fcm.googleapis.com/fcm/send/{book.user_id}", "remind_at": "21:00", "auth": "BTBZMqHH6r4Tts7J_aSIgg",
-                "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"}
+    reminder = {"endpoint": f"https://fcm.googleapis.com/fcm/send/{book.user_id}", "remind_at": "21:00",
+                "p256dh": base64.urlsafe_b64encode(bytes(65)).decode(), "auth": base64.urlsafe_b64encode(bytes(16)).decode()}
     user = as_user(book.user_id)
 
     added = client.put("/api/reminders", json=reminder, headers=user)
