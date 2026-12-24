@@ -18,4 +18,6 @@
 
 - 入口のテストは `tests/claude_interface/`(claude と同じく `show()` を呼ぶ)、API のテストは `tests/api/`(TestClient。
   画面の route handler の代わりに `x-diary-user` を付ける)
+- 画面(`gui/web`)のうち、ブラウザの無い所で確かめられる `lib/` の処理のテストは `gui/web/tests/`。node に付いてくる道具だけで動かし、
+  依存を足さない(`gui/web` で `npm test`。node は 22.18 以上。型を外して動かすので、読む先は `../lib/….ts` と拡張子まで書く)
 - alembic のテスト、ダウングレードのテストはやらない

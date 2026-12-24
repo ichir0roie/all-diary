@@ -8,4 +8,5 @@ npm run dev        # http://localhost:3000(/api/* は DIARY_API_URL=http://127.0
 npm run types      # ../api/openapi.json から lib/openapi.d.ts を作り直す
 npm run typecheck
 npm run lint
+npm test           # tests/(node の組み込みのテスト。node 22.18 以上)
 ```

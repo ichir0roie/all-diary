@@ -5,6 +5,7 @@ import "@aws-amplify/ui-react/styles.css";
 import { Amplify } from "aws-amplify";
 import type { ReactNode } from "react";
 import { amplifyConfig, loginRequired } from "@/lib/auth";
+import { UserIdContext } from "@/lib/user";
 
 // ssr: トークンをクッキーに置き、`/api/*` の route handler がサーバー側で確かめられるようにする
 if (loginRequired) Amplify.configure(amplifyConfig, { ssr: true });
@@ -23,7 +24,9 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   if (!loginRequired) return children;
   return (
     <ThemeProvider theme={theme} colorMode="system">
-      <Authenticator hideSignUp>{() => <>{children}</>}</Authenticator>
+      <Authenticator hideSignUp>
+        {({ user }) => (user ? <UserIdContext value={user.userId}>{children}</UserIdContext> : <></>)}
+      </Authenticator>
     </ThemeProvider>
   );
 }

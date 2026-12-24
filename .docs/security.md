@@ -8,7 +8,7 @@ AWS の構成と建て方は [aws-deploy.md](aws-deploy.md)、CI は [ci-cd.md](
 
 | 守るもの | 重さ | 置き場所 |
 | --- | --- | --- |
-| 日記・コメントの本文 | 最も重い | RDS(db `diary`)だけ。リポジトリ・ログ・CI には出さない |
+| 日記・コメントの本文 | 最も重い | RDS(db `diary`)だけ。リポジトリ・ログ・CI には出さない。投稿する前の書きかけだけは、書いている端末のブラウザ(localStorage)に置く |
 | ログインの手段 | 重い | Cognito(パスワード)と、ブラウザのクッキー(トークン) |
 | AWS への入口 | 重い | 合言葉、RDS のマスターのパスワード、CI のロール |
 | 構築の値(アカウント ID・リソースの ID・関数 URL など) | 秘密ではないが足掛かりになる | SSM の `/diary/*`。リポジトリには書かない([aws-deploy.md](aws-deploy.md#構築ごとの設定)) |
@@ -49,6 +49,7 @@ AWS の構成と建て方は [aws-deploy.md](aws-deploy.md)、CI は [ci-cd.md](
 | | db のロール `diary_app` は行の読み書きだけ(DDL 無し)。パスワードを持たず IAM 認証で繋ぐ | `infra/sql/diary_app.sql` |
 | | 任意の SQL を受ける口は無い。入口は必ず `user_id` で行を絞る | `data_access_logic/` |
 | | RDS は公開せず、バックアップ 7 日・削除保護 | `DiaryData` |
+| 端末に残る書きかけ | 投稿・サインアウトで消し、別の人がログインして書く欄を開いたとき、前の人の分を見せずに消す。書いてから 7 日たったものも、次に開いたとき消す。サインアウトせずに離れた共用の端末では、それまで残る(ログインのクッキーと同じ) | `gui/web/lib/draft.ts` |
 | 誤りの知らせ | db やドライバの文言・関数 URL は画面に返さず、サーバーのログにだけ出す。ログには本文を出さない | `gui/api/app.py`・`route.ts` |
 | CI | ロールは `main` の push だけが引き受けられ、できるのは ECR への push と関数のコードの差し替えだけ。action は SHA で固定し、Dependabot が上げる | `DiaryCi`・`deploy-api.yml` |
 

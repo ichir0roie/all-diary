@@ -4,6 +4,7 @@ import { signOut } from "aws-amplify/auth";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { loginRequired } from "@/lib/auth";
+import { clearDrafts } from "@/lib/draft";
 import { T } from "@/lib/text";
 
 const LINKS = [
@@ -18,6 +19,11 @@ const LINKS = [
 
 export default function Nav() {
   const pathname = usePathname();
+  const leave = () => {
+    clearDrafts();
+    signOut();
+  };
+
   return (
     <nav className="nav">
       <Link href="/" className="brand">{T.appName}</Link>
@@ -27,7 +33,7 @@ export default function Nav() {
         </Link>
       ))}
       {loginRequired && (
-        <button type="button" className="ghost sign-out" onClick={() => signOut()}>
+        <button type="button" className="ghost sign-out" onClick={leave}>
           {T.nav.signOut}
         </button>
       )}
