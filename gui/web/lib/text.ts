@@ -15,6 +15,7 @@ export const T = {
     tagSearch: "Tag Search",
     past: "Past Day",
     onThisDay: "On This Day",
+    habit: "Habit",
     heatmap: "Heatmap",
     similar: "Similar",
     data: "Data",
@@ -51,6 +52,21 @@ export const T = {
     cancel: "Cancel",
     fromPast: (written: string) => `✉ Sent from ${written}`,
     openWeek: "Open week",
+  },
+
+  habit: {
+    title: "Habit",
+    days: (days: number) => `${days.toLocaleString()} day${days === 1 ? "" : "s"}`,
+    streak: "Current streak",
+    wroteToday: "You wrote today.",
+    notYet: "Write today to keep it going.",
+    start: "Write today to start a streak.",
+    longest: "Longest streak",
+    period: (start: string, end: string) => (start === end ? start : `${start} – ${end}`),
+    writtenDays: "Days written",
+    recent: "Last 6 weeks",
+    day: (day: string, wrote: boolean) => `${day}: ${wrote ? "written" : "not written"}`,
+    badge: (days: number, wroteToday: boolean) => `${days}-day streak${wroteToday ? "" : ", not written today yet"}`,
   },
 
   similar: {

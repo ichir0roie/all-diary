@@ -168,6 +168,13 @@ def test_diary_counts(client, book):
     assert [(day["day"], day["diaries"]) for day in response.json()] == [("2024-07-01", 1), ("2024-07-02", 1)]
 
 
+def test_habit(client, book):
+    response = client.get("/api/habit", headers=as_user(book.user_id))
+
+    assert response.status_code == 200
+    assert response.json()["longest"] == {"days": 3, "start_date": "2024-07-01", "end_date": "2024-07-03"}
+
+
 def test_similar_diaries(client, book):
     created = client.post("/api/diaries", json={"text": "駅前の本屋に寄った"}, headers=as_user(book.user_id))
     response = client.post("/api/diaries/similar", json={"text": "駅前の本屋"}, headers=as_user(book.user_id))

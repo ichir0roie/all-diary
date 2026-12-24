@@ -182,6 +182,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/habit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Habit
+         * @description 日記を続けて書いている日数と、書いた日。
+         */
+        get: operations["read_habit_api_habit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/future-diaries": {
         parameters: {
             query?: never;
@@ -609,6 +629,26 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * Habit
+         * @description 日記を書く習慣の記録。日は日本時間の暦の日。
+         */
+        Habit: {
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /** Wrote Today */
+            wrote_today: boolean;
+            /** Streak */
+            streak: number;
+            longest: components["schemas"]["Streak"] | null;
+            /** Written Days */
+            written_days: number;
+            /** Recent Days */
+            recent_days: string[];
+        };
         /** Health */
         Health: {
             /** Dialect */
@@ -686,6 +726,24 @@ export interface components {
         SimilarSearchRequest: {
             /** Text */
             text: string;
+        };
+        /**
+         * Streak
+         * @description 続けて書いた日のひとまとまり。両端を含む。
+         */
+        Streak: {
+            /** Days */
+            days: number;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
         };
         /**
          * TagChoiceForm
@@ -1062,6 +1120,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DayCount"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_habit_api_habit_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-diary-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Habit"];
                 };
             };
             /** @description Validation Error */

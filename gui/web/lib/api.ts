@@ -14,10 +14,14 @@ export type DeletedComment = components["schemas"]["DeletedComment"];
 export type FutureDiaryRecord = components["schemas"]["FutureDiaryRecord"];
 export type OnThisDayYear = components["schemas"]["OnThisDayYear"];
 export type DayCount = components["schemas"]["DayCount"];
+export type Habit = components["schemas"]["Habit"];
 export type SimilarDiaries = components["schemas"]["SimilarDiaries"];
 export type TagRecord = components["schemas"]["TagRecord"];
 export type TagUsage = components["schemas"]["TagUsage"];
 export type DeletedTag = components["schemas"]["DeletedTag"];
+
+// 日記を書いたことを、書く欄の外(ナビの続いている日数)へ知らせる window のイベント
+export const DIARY_WRITTEN = "diary-written";
 
 export class ApiError extends Error {
   status: number;
@@ -61,8 +65,11 @@ export const listDiariesInSpans = (spans: DaySpan[]) =>
   api<DiarySpan[]>("/api/diaries/spans", { method: "POST", body: JSON.stringify({ spans }) });
 
 /** `time`(ISO 8601)を省けば、時刻は API が書き込んだ時刻にする。今より後の時刻は API が断る */
-export const commitDiary = (text: string, time?: string) =>
-  api<DiaryRecord>("/api/diaries", { method: "POST", body: JSON.stringify({ text, time }) });
+export const commitDiary = async (text: string, time?: string) => {
+  const diary = await api<DiaryRecord>("/api/diaries", { method: "POST", body: JSON.stringify({ text, time }) });
+  window.dispatchEvent(new Event(DIARY_WRITTEN));
+  return diary;
+};
 
 export const commitComment = (diaryId: number, text: string) =>
   api<CommentRecord>("/api/comments", { method: "POST", body: JSON.stringify({ diary_id: diaryId, text }) });
@@ -119,6 +126,9 @@ export const listOnThisDay = (day: string, aroundDays: number) =>
 
 /** 日ごとの日記の件数と文字数。書いた日だけ */
 export const countDiariesByDay = () => api<DayCount[]>("/api/diary-counts");
+
+/** 日記を続けて書いている日数と、書いた日 */
+export const readHabit = () => api<Habit>("/api/habit");
 
 export const readDiary = (diaryId: number) => api<DiaryRecord>(`/api/diaries/${diaryId}`);
 

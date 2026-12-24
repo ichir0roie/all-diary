@@ -43,8 +43,9 @@ from data_access_logic.diary.list_on_this_day import ListOnThisDay
 from data_access_logic.diary.list_similar_diaries import ListSimilarDiaries
 from data_access_logic.diary.list_tagged_diaries import ListTaggedDiaries
 from data_access_logic.diary.read_diary import ReadDiary
+from data_access_logic.diary.read_habit import ReadHabit
 from data_access_logic.diary.record import (DayCount, DeletedDiary, DiaryRecord, DiarySpan, FutureDiaryRecord,
-                                            OnThisDayYear, SimilarDiaries, TextTagged)
+                                            Habit, OnThisDayYear, SimilarDiaries, TextTagged)
 from data_access_logic.diary.search_similar_diaries import SearchSimilarDiaries
 from data_access_logic.diary.send_future_diary import SendFutureDiary
 from data_access_logic.diary.set_diary_tag import SetDiaryTag
@@ -199,6 +200,12 @@ def count_diaries_by_day(user_id: UserId, s: Db, start_date: date | None = None,
                          end_date: date | None = None) -> list[DayCount]:
     """日本時間の暦の日ごとの、日記の件数と文字数。書いた日だけ。"""
     return CountDiariesByDay(user_id, start_date=start_date, end_date=end_date).execute(s)
+
+
+@app.get("/api/habit", response_model=Habit)
+def read_habit(user_id: UserId, s: Db) -> Habit:
+    """日記を続けて書いている日数と、書いた日。"""
+    return ReadHabit(user_id).execute(s)
 
 
 @app.get("/api/future-diaries", response_model=list[FutureDiaryRecord])

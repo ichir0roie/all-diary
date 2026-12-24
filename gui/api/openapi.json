@@ -580,6 +580,53 @@
         }
       }
     },
+    "/api/habit": {
+      "get": {
+        "summary": "Read Habit",
+        "description": "日記を続けて書いている日数と、書いた日。",
+        "operationId": "read_habit_api_habit_get",
+        "parameters": [
+          {
+            "name": "x-diary-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Diary-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Habit"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/future-diaries": {
       "get": {
         "summary": "List Future Diaries",
@@ -2215,6 +2262,56 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "Habit": {
+        "properties": {
+          "today": {
+            "type": "string",
+            "format": "date",
+            "title": "Today"
+          },
+          "wrote_today": {
+            "type": "boolean",
+            "title": "Wrote Today"
+          },
+          "streak": {
+            "type": "integer",
+            "title": "Streak"
+          },
+          "longest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Streak"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "written_days": {
+            "type": "integer",
+            "title": "Written Days"
+          },
+          "recent_days": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Recent Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "today",
+          "wrote_today",
+          "streak",
+          "longest",
+          "written_days",
+          "recent_days"
+        ],
+        "title": "Habit",
+        "description": "日記を書く習慣の記録。日は日本時間の暦の日。"
+      },
       "Health": {
         "properties": {
           "dialect": {
@@ -2401,6 +2498,32 @@
           "text"
         ],
         "title": "SimilarSearchRequest"
+      },
+      "Streak": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "start_date",
+          "end_date"
+        ],
+        "title": "Streak",
+        "description": "続けて書いた日のひとまとまり。両端を含む。"
       },
       "TagChoiceForm": {
         "properties": {
