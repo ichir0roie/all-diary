@@ -168,6 +168,17 @@ def test_diary_counts(client, book):
     assert [(day["day"], day["diaries"]) for day in response.json()] == [("2024-07-01", 1), ("2024-07-02", 1)]
 
 
+def test_search_diaries(client, book):
+    response = client.post("/api/diaries/search", json={"words": "日記 コメント", "start_date": "2024-07-01", "end_date": "2024-07-31",
+                                                        "limit": 10}, headers=as_user(book.user_id))
+    reversed_days = client.post("/api/diaries/search", json={"words": "日記", "start_date": "2024-07-02", "end_date": "2024-07-01"},
+                                headers=as_user(book.user_id))
+
+    assert response.status_code == 200
+    assert (response.json()["total"], [diary["id"] for diary in response.json()["diaries"]]) == (1, [book.diary_ids[1]])
+    assert reversed_days.status_code == 400
+
+
 def test_similar_diaries(client, book):
     created = client.post("/api/diaries", json={"text": "駅前の本屋に寄った"}, headers=as_user(book.user_id))
     response = client.post("/api/diaries/similar", json={"text": "駅前の本屋"}, headers=as_user(book.user_id))

@@ -12,6 +12,7 @@ export const T = {
 
   nav: {
     diary: "Diary",
+    search: "Search",
     tagSearch: "Tag Search",
     past: "Past Day",
     onThisDay: "On This Day",
@@ -51,6 +52,19 @@ export const T = {
     cancel: "Cancel",
     fromPast: (written: string) => `✉ Sent from ${written}`,
     openWeek: "Open week",
+  },
+
+  search: {
+    title: "Search",
+    words: "Words",
+    wordsPlaceholder: "Words in the diary or its comments",
+    from: "From",
+    to: "To",
+    hint: "Separate words with a space to find diaries that have all of them. To find diaries on a similar topic, use Similar.",
+    reversed: "“From” is after “To”.",
+    found: (total: number) => `${total.toLocaleString()} diar${total === 1 ? "y" : "ies"}`,
+    none: "No diary has these words.",
+    more: (rest: number) => `Show more (${rest.toLocaleString()} left)`,
   },
 
   similar: {

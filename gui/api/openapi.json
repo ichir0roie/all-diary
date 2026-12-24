@@ -367,6 +367,63 @@
         }
       }
     },
+    "/api/diaries/search": {
+      "post": {
+        "summary": "Search Diaries",
+        "description": "`words` のどれもが本文かコメントに含まれる日記の数と、新しい順の頭の何件か。探す言葉はアクセスログに残さないよう、本文で受ける。",
+        "operationId": "search_diaries_api_diaries_search_post",
+        "parameters": [
+          {
+            "name": "x-diary-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Diary-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiarySearchForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundDiaries"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/diaries/similar": {
       "post": {
         "summary": "Search Similar Diaries",
@@ -2097,6 +2154,51 @@
         ],
         "title": "DiaryRecord"
       },
+      "DiarySearchForm": {
+        "properties": {
+          "words": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Words"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 50
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "words"
+        ],
+        "title": "DiarySearchForm"
+      },
       "DiarySpan": {
         "properties": {
           "start_date": {
@@ -2156,6 +2258,27 @@
           "text"
         ],
         "title": "DiaryUpdateForm"
+      },
+      "FoundDiaries": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "diaries": {
+            "items": {
+              "$ref": "#/components/schemas/DiaryRecord"
+            },
+            "type": "array",
+            "title": "Diaries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "diaries"
+        ],
+        "title": "FoundDiaries"
       },
       "FutureDiaryCreateForm": {
         "properties": {

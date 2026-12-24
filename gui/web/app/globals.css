@@ -194,6 +194,13 @@ main:has(.diary-board-page), .diary-board-page { flex: 1; min-height: 0; display
 .similar-item .meta .badge { margin-left: 0; }
 .similar-item .meta a { margin-left: auto; }
 
+/* 言葉で探す(app/search)。当てはまった言葉に印を付ける */
+.search-page { max-width: 46rem; }
+.search-page h2 { color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); padding-bottom: 0.2rem; margin-top: 1rem; }
+.search-page .empty { color: var(--muted); font-size: 0.9rem; }
+.search-item .meta { display: flex; justify-content: flex-end; font-size: 0.8rem; margin-bottom: 0.2rem; }
+.diary-card mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: 3px; }
+
 /* 過去の日に書き足す(app/past) */
 .past-page { max-width: 46rem; }
 .past-input { display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap; margin-bottom: 1rem; }

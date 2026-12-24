@@ -12,6 +12,8 @@
   そのコメントに付いた日記を新しい順に並べる(その週を開くリンク付き)。`/tag-search?tag=ID&tag=ID` で開くとそのタグを選んで出す。
   タグの一覧の右の「Edit」で、一覧がタグを作る・名前を変える・消す表に替わる(「Done」で戻る)。タグごとに付けた日記・コメントの数を出す。
   消したタグが付いていた日記・コメントは消えず、タグ無しに戻る
+- 言葉で探す画面(`/search`): 打った言葉を本文かコメントに含む日記を、新しい順に並べる(言葉に印を付ける)。空白で区切ると、すべてを含む
+  日記に絞る。From / To で期間を絞れる。言い回しの近い日記を探すのは似た日記の画面
 - 同じ日の画面(`/on-this-day`): 今日と同じ月日の日記を、書き始めた年から今年まで年ごとに縦に並べる。Day で日をずらし、
   Range で前後何日まで含めるかを選ぶ
 - 似た日記の画面(`/similar`): 日記のメニューの「Similar diaries」から `/similar?diary=ID` で来ると、その日記を上に、
@@ -85,6 +87,7 @@ API 側は `DIARY_API_KEYS` に呼ぶ側ごとの鍵の SHA-256 を `gui=sha256:
 | PATCH | `/api/diaries/{id}` | 日記の本文を書き直す。`{"text"}`(`UpdateDiary`) |
 | DELETE | `/api/diaries/{id}` | 日記を付いたコメントごと消す(`DeleteDiary`) |
 | GET | `/api/diaries/tagged?tag_id=…&tag_id=…` | 選んだタグのどれかが日記か、そのコメントに付いた日記を、コメント付きで新しい順に。他の人のタグが混ざれば 404(`ListTaggedDiaries`) |
+| POST | `/api/diaries/search` | `{"words", "start_date"?, "end_date"?, "limit"?}` の言葉を本文かコメントに含む日記の数と、新しい順の頭の `limit` 件(既定 50)(`SearchDiaries`) |
 | POST | `/api/diaries/similar` | `{"text"}` に似た日記の数と、似ている順の頭の 50 件(`SearchSimilarDiaries`) |
 | GET | `/api/diaries/{id}/similar` | 日記一件に似た日記の数と、似ている順の頭の 50 件。元の日記は除く(`ListSimilarDiaries`) |
 | GET | `/api/on-this-day?day=&around_days=` | `day` と同じ月日の前後の日記を、年ごとに(`ListOnThisDay`) |
