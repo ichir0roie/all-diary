@@ -8,10 +8,10 @@ from sqlalchemy.orm import Session
 
 from data_access_logic.constants import JST
 from data_access_logic.entrypoint import UnknownRecordError
-from db.schema import Comment, Diary, Tag
+from db.schema import Comment, Diary, Reminder, Tag
 
 
-def own_row[M: Diary | Comment | Tag](s: Session, model: type[M], id_: int, user_id: str) -> M:
+def own_row[M: Diary | Comment | Reminder | Tag](s: Session, model: type[M], id_: int, user_id: str) -> M:
     """`user_id` の人が書いた行だけを返す。他の人の行も、無い行と同じに扱う(在ることを漏らさない)。"""
     row = s.get(model, id_)
     if row is None or row.user_id != user_id:

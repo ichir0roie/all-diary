@@ -51,10 +51,19 @@ from data_access_logic.diary.set_diary_tag import SetDiaryTag
 from data_access_logic.diary.tag_diaries_by_text import TagDiariesByText
 from data_access_logic.diary.update_diary import UpdateDiary
 from data_access_logic.entrypoint import UnknownRecordError
+from data_access_logic.habit.read_habit import ReadHabit
+from data_access_logic.habit.record import Habit
 from data_access_logic.legacy_db.import_legacy_db import ImportLegacyDb
 from data_access_logic.legacy_db.record import LegacyDbSummary, LegacyImported
 from data_access_logic.legacy_db.summarize_legacy_db import SummarizeLegacyDb
 from data_access_logic.logs import configure_logging
+from data_access_logic.reminder.claim_due_reminders import ClaimDueReminders
+from data_access_logic.reminder.delete_reminder import DeleteReminder
+from data_access_logic.reminder.forget_endpoints import ForgetEndpoints
+from data_access_logic.reminder.form import ReminderForm
+from data_access_logic.reminder.list_reminders import ListReminders
+from data_access_logic.reminder.record import DeletedReminders, DueReminder, ReminderRecord
+from data_access_logic.reminder.set_reminder import SetReminder
 from data_access_logic.tag.commit_tag import CommitTag
 from data_access_logic.tag.delete_tag import DeleteTag
 from data_access_logic.tag.form import TagChoiceForm, TagCreateForm, TagUpdateForm
@@ -62,8 +71,8 @@ from data_access_logic.tag.list_tags import ListTags
 from data_access_logic.tag.record import DeletedTag, TagRecord, TagUsage
 from data_access_logic.tag.update_tag import UpdateTag
 from db.schema import engine, get_env_session
-from gui.api.models import (FILE_BODY, CsvImportRequest, CsvKind, DiarySpansRequest, Health, SimilarSearchRequest,
-                            TagIdsRequest)
+from gui.api.models import (FILE_BODY, CsvImportRequest, CsvKind, DiarySpansRequest, EndpointsRequest, Health, Reminders,
+                            SimilarSearchRequest, TagIdsRequest)
 from gui.api.user import user_id_dep
 
 logger = logging.getLogger(__name__)
@@ -109,6 +118,12 @@ def _caller(given: str, digests: dict[str, str]) -> str | None:
 _API_KEYS = _parse_api_keys(os.environ.get("DIARY_API_KEYS", ""))
 # 合言葉なしで通すパス。Lambda Web Adapter の起動確認が叩く
 _PUBLIC_PATHS = {"/api/ping"}
+# 知らせを送る側(infra/lambda/reminder)の合言葉の名前。この合言葉で呼べるのは `/internal/*` だけで、`/internal/*` を呼べるのもこの合言葉だけ。
+# `/internal/*` は人で絞らずに全員の分を扱う。画面の route handler は `/api/*` へしか流さないので、ブラウザからも届かない
+_REMINDER_CALLER = "reminder"
+_INTERNAL_PREFIX = "/internal/"
+# 知らせを送る側の公開鍵(VAPID)。infra の DiaryApi が置く。無ければ知らせを使わない
+_PUSH_PUBLIC_KEY = os.environ.get("DIARY_PUSH_PUBLIC_KEY") or None
 
 
 @app.middleware("http")
@@ -117,6 +132,8 @@ async def _require_api_key(request: Request, call_next):
         caller = _caller(request.headers.get(API_KEY_HEADER, ""), _API_KEYS)
         if caller is None:
             return JSONResponse(status_code=401, content={"detail": f"{API_KEY_HEADER} が無いか違う"})
+        if (caller == _REMINDER_CALLER) != request.url.path.startswith(_INTERNAL_PREFIX):
+            return JSONResponse(status_code=403, content={"detail": "この合言葉では呼べない"})
         logger.info(f"{caller}: {request.method} {request.url.path}")
     return await call_next(request)
 
@@ -199,6 +216,12 @@ def count_diaries_by_day(user_id: UserId, s: Db, start_date: date | None = None,
                          end_date: date | None = None) -> list[DayCount]:
     """日本時間の暦の日ごとの、日記の件数と文字数。書いた日だけ。"""
     return CountDiariesByDay(user_id, start_date=start_date, end_date=end_date).execute(s)
+
+
+@app.get("/api/habit", response_model=Habit)
+def read_habit(user_id: UserId, s: Db) -> Habit:
+    """日記を続けて書いている日数と、書いた日。"""
+    return ReadHabit(user_id).execute(s)
 
 
 @app.get("/api/future-diaries", response_model=list[FutureDiaryRecord])
@@ -311,6 +334,38 @@ def delete_tag(tag_id: int, user_id: UserId, s: Db) -> DeletedTag:
     """タグを消す。付いていた日記・コメントはタグ無しに戻す。"""
     with s.begin():
         return DeleteTag(user_id, tag_id).execute(s)
+
+
+@app.get("/api/reminders", response_model=Reminders)
+def list_reminders(user_id: UserId, s: Db) -> Reminders:
+    """書いていない日の知らせを端末ごとに。知らせを用意していなければ、表が無くても動くよう db を読まない。"""
+    return Reminders(public_key=_PUSH_PUBLIC_KEY, reminders=ListReminders(user_id).execute(s) if _PUSH_PUBLIC_KEY else [])
+
+
+@app.put("/api/reminders", response_model=ReminderRecord)
+def set_reminder(reminder: ReminderForm, user_id: UserId, s: Db) -> ReminderRecord:
+    """端末に知らせを付ける。既に付いていれば時刻を変える。"""
+    with s.begin():
+        return SetReminder(user_id, reminder).execute(s)
+
+
+@app.delete("/api/reminders/{reminder_id}", response_model=DeletedReminders)
+def delete_reminder(reminder_id: int, user_id: UserId, s: Db) -> DeletedReminders:
+    with s.begin():
+        return DeleteReminder(user_id, reminder_id).execute(s)
+
+
+@app.post("/internal/reminders/claim", response_model=list[DueReminder], include_in_schema=False)
+def claim_due_reminders(s: Db) -> list[DueReminder]:
+    """今送る知らせを、全員の分まとめて引き取る。"""
+    with s.begin():
+        return ClaimDueReminders().execute(s)
+
+
+@app.post("/internal/reminders/forget", response_model=DeletedReminders, include_in_schema=False)
+def forget_endpoints(request: EndpointsRequest, s: Db) -> DeletedReminders:
+    with s.begin():
+        return ForgetEndpoints(request.endpoints).execute(s)
 
 
 @app.post("/api/csv/{kind}", response_model=Imported)

@@ -32,7 +32,8 @@ AWS の db(RDS for PostgreSQL、db `diary`)と資源に触れる作業、API(Lam
    Lambda・GitHub Actions からは当てない。当てるのはユーザに言われてからにし、前にマイグレーションの中身をユーザに見せる
 2. API に、任意の SQL や、表を丸ごと消すような操作を受ける口を作らない。公開するのは `data_access_logic` の入口だけ
 3. API は誰の行かを、画面の route handler が Cognito のトークンを確かめてから付ける `x-diary-user` で知る(`gui/api/user.py`)。
-   ブラウザから来た `x-diary-user` は route handler が流さない。API の入口は必ず `user_id` で行を絞る
+   ブラウザから来た `x-diary-user` は route handler が流さない。API の入口は必ず `user_id` で行を絞る。
+   全員の知らせを扱う `/internal/*` だけは別で、知らせを送る側(`DiaryReminder`)の合言葉しか通さず、日記の本文を返さない
 4. `diary_app` に表を作る・変える権限(DDL)を与えない。表の形を変えるのはマイグレーションだけで、マスターで流す。
    これから増える表への `diary_app` の権限は、マスターに掛けた既定の権限(`infra/sql/diary_app.sql`)で付くので、マイグレーションをマスター以外で流さない
 5. AWS の資源は `infra/` の CDK で持つ。コンソールや CLI で直に作らない・変えない(状態を調べる読み取りはよい)。

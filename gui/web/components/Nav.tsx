@@ -3,6 +3,7 @@
 import { signOut } from "aws-amplify/auth";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import StreakBadge from "@/components/StreakBadge";
 import { loginRequired } from "@/lib/auth";
 import { clearDrafts } from "@/lib/draft";
 import { T } from "@/lib/text";
@@ -12,6 +13,7 @@ const LINKS = [
   { href: "/tag-search", label: T.nav.tagSearch },
   { href: "/past", label: T.nav.past },
   { href: "/on-this-day", label: T.nav.onThisDay },
+  { href: "/habit", label: T.nav.habit },
   { href: "/heatmap", label: T.nav.heatmap },
   { href: "/similar", label: T.nav.similar },
   { href: "/data", label: T.nav.data },
@@ -30,6 +32,7 @@ export default function Nav() {
       {LINKS.map((link) => (
         <Link key={link.href} href={link.href} className={pathname === link.href ? "active" : ""}>
           {link.label}
+          {link.href === "/habit" && <StreakBadge />}
         </Link>
       ))}
       {loginRequired && (

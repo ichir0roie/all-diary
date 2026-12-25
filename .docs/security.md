@@ -18,6 +18,9 @@ AWS の構成と建て方は [aws-deploy.md](aws-deploy.md)、CI は [ci-cd.md](
 | 秘密 | 本体の置き場所 | 写しがある所 | 読める者 | 替え方 |
 | --- | --- | --- | --- | --- |
 | API の合言葉(`gui`) | SSM `/diary/api-keys/gui`(SecureString) | 無し。Lambda の環境変数 `DIARY_API_KEYS`(と CloudFormation の template)には SHA-256 だけを置き、画面のサーバーは実行時に SSM から読んで 5 分だけ持つ | SSM の SecureString を読める人と、Amplify の SSR のコンピュートロール | [aws-deploy.md](aws-deploy.md#守り)の「合言葉を替える」 |
+| 知らせを送る側の合言葉(`reminder`) | SSM `/diary/api-keys/reminder`(SecureString) | 無し(Lambda の環境変数には SHA-256 だけ) | SSM の SecureString を読める人と、`DiaryReminder` の実行ロール | SSM の値を `--overwrite` で替え、`npx cdk deploy DiaryApi` |
+| 知らせの署名の鍵(VAPID) | SSM `/diary/push/vapid`(SecureString) | 無し(公開鍵は秘密ではなく、画面にも渡る) | 同上 | 三つのパラメータを消して `infra/bin/push-keys.ts` を回し直し、`DiaryApi` を deploy する。端末ごとに知らせを付け直す |
+| 知らせの届け先(端末ごとの URL と鍵) | RDS の表 `reminder` | 無し(ログにはプッシュサービスのホストだけを出す) | `diary_app` と、送る間の `DiaryReminder` | 画面で知らせをやめるか、サインアウトする |
 | RDS のマスターのパスワード | Secrets Manager(RDS の管理。自動で替わる) | 無し(`tool.aws.rds --` がその場で読み、子のプロセスにだけ渡す) | `secretsmanager:GetSecretValue` を持つ人 | RDS が替える |
 | `diary_app` の db への鍵 | 無し(パスワードを持たない) | IAM データベース認証のトークン(15 分) | `rds-db:connect` を持つ Lambda の実行ロールと手元の人 | 不要 |
 | 使う人のパスワード | Cognito | 無し | 無し | 画面の「パスワードを忘れた」か `aws cognito-idp admin-set-user-password` |
@@ -45,6 +48,9 @@ AWS の構成と建て方は [aws-deploy.md](aws-deploy.md)、CI は [ci-cd.md](
 | ② 画面 → API | 関数 URL は `AWS_IAM`。Amplify の SSR のコンピュートロールの署名が無い要求は、Lambda が起きる前に弾かれる | `DiaryApi` |
 | | その上で合言葉(`x-diary-api-key`)を、ハッシュにして時間の一定な形で比べる | `gui/api/app.py` |
 | | 同時実行を 3 に絞り、呼ぶ側が暴れても費用と db の接続数が膨らまない | `DiaryApi` |
+| 知らせを送る側 → API | 全員の知らせを扱う `/internal/*` は、`reminder` の合言葉だけを通す。`reminder` の合言葉では日記の API(`/api/*`)を呼べない | `gui/api/app.py` |
+| | 画面のサーバーは `/api/*` へしか流さないので、ログインした人もブラウザからは `/internal/*` に届かない | `route.ts` |
+| 知らせを送る側 → 外 | 送るのは続いている日数だけで、日記の本文は渡さない。中身は端末の鍵で暗号にし、プッシュサービスにも読めない。届け先は、知っているプッシュサービスのホストしか登録できない | `infra/lambda/reminder`・`data_access_logic/reminder/form.py` |
 | ③ API → db | Lambda は NAT の無い VPC の中。外へ出る道が無い | `DiaryData`・`DiaryApi` |
 | | db のロール `diary_app` は行の読み書きだけ(DDL 無し)。パスワードを持たず IAM 認証で繋ぐ | `infra/sql/diary_app.sql` |
 | | 任意の SQL を受ける口は無い。入口は必ず `user_id` で行を絞る | `data_access_logic/` |

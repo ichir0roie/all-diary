@@ -93,3 +93,7 @@ jobs:
 
       - name: typecheck
         run: npm run typecheck
+
+      - name: test
+        if: ${{ !cancelled() }}
+        run: npm test

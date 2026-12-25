@@ -580,6 +580,53 @@
         }
       }
     },
+    "/api/habit": {
+      "get": {
+        "summary": "Read Habit",
+        "description": "日記を続けて書いている日数と、書いた日。",
+        "operationId": "read_habit_api_habit_get",
+        "parameters": [
+          {
+            "name": "x-diary-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Diary-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Habit"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/future-diaries": {
       "get": {
         "summary": "List Future Diaries",
@@ -1555,6 +1602,163 @@
         }
       }
     },
+    "/api/reminders": {
+      "get": {
+        "summary": "List Reminders",
+        "description": "書いていない日の知らせを端末ごとに。知らせを用意していなければ、表が無くても動くよう db を読まない。",
+        "operationId": "list_reminders_api_reminders_get",
+        "parameters": [
+          {
+            "name": "x-diary-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Diary-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reminders"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Set Reminder",
+        "description": "端末に知らせを付ける。既に付いていれば時刻を変える。",
+        "operationId": "set_reminder_api_reminders_put",
+        "parameters": [
+          {
+            "name": "x-diary-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Diary-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reminders/{reminder_id}": {
+      "delete": {
+        "summary": "Delete Reminder",
+        "operationId": "delete_reminder_api_reminders__reminder_id__delete",
+        "parameters": [
+          {
+            "name": "reminder_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Reminder Id"
+            }
+          },
+          {
+            "name": "x-diary-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Diary-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedReminders"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/csv/{kind}": {
       "post": {
         "summary": "Import Csv",
@@ -1993,6 +2197,19 @@
         ],
         "title": "DeletedDiary"
       },
+      "DeletedReminders": {
+        "properties": {
+          "reminders": {
+            "type": "integer",
+            "title": "Reminders"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reminders"
+        ],
+        "title": "DeletedReminders"
+      },
       "DeletedTag": {
         "properties": {
           "id": {
@@ -2215,6 +2432,56 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "Habit": {
+        "properties": {
+          "today": {
+            "type": "string",
+            "format": "date",
+            "title": "Today"
+          },
+          "wrote_today": {
+            "type": "boolean",
+            "title": "Wrote Today"
+          },
+          "streak": {
+            "type": "integer",
+            "title": "Streak"
+          },
+          "longest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Streak"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "written_days": {
+            "type": "integer",
+            "title": "Written Days"
+          },
+          "recent_days": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Recent Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "today",
+          "wrote_today",
+          "streak",
+          "longest",
+          "written_days",
+          "recent_days"
+        ],
+        "title": "Habit",
+        "description": "日記を書く習慣の記録。日は日本時間の暦の日。"
+      },
       "Health": {
         "properties": {
           "dialect": {
@@ -2351,6 +2618,90 @@
         "title": "OnThisDayYear",
         "description": "ある年の、同じ月日の前後の日記。"
       },
+      "ReminderForm": {
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "title": "Endpoint"
+          },
+          "p256dh": {
+            "type": "string",
+            "title": "P256Dh"
+          },
+          "auth": {
+            "type": "string",
+            "title": "Auth"
+          },
+          "remind_at": {
+            "type": "string",
+            "format": "time",
+            "title": "Remind At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "endpoint",
+          "p256dh",
+          "auth",
+          "remind_at"
+        ],
+        "title": "ReminderForm",
+        "description": "ブラウザの購読(PushSubscription)と、知らせる時刻。"
+      },
+      "ReminderRecord": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "endpoint": {
+            "type": "string",
+            "title": "Endpoint"
+          },
+          "remind_at": {
+            "type": "string",
+            "format": "time",
+            "title": "Remind At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "endpoint",
+          "remind_at"
+        ],
+        "title": "ReminderRecord",
+        "description": "端末(ブラウザ)一つの、書いていない日の知らせ。"
+      },
+      "Reminders": {
+        "properties": {
+          "public_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Key"
+          },
+          "reminders": {
+            "items": {
+              "$ref": "#/components/schemas/ReminderRecord"
+            },
+            "type": "array",
+            "title": "Reminders"
+          }
+        },
+        "type": "object",
+        "required": [
+          "public_key",
+          "reminders"
+        ],
+        "title": "Reminders"
+      },
       "SimilarDiaries": {
         "properties": {
           "total": {
@@ -2401,6 +2752,32 @@
           "text"
         ],
         "title": "SimilarSearchRequest"
+      },
+      "Streak": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "start_date",
+          "end_date"
+        ],
+        "title": "Streak",
+        "description": "続けて書いた日のひとまとまり。両端を含む。"
       },
       "TagChoiceForm": {
         "properties": {

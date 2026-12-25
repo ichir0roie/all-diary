@@ -18,6 +18,12 @@
 - 似た日記の画面(`/similar`): 日記のメニューの「Similar diaries」から `/similar?diary=ID` で来ると、その日記を上に、
   似た日記を似ている順に並べる(一致の割合と、その週を開くリンク付き)。メニューの「Similar」から来たときは、打った文章に似た日記を探す
 - ヒートマップの画面(`/heatmap`): 書いた日を、年ごとのカレンダーに一色の濃さで並べる。件数と文字数を切り替えられ、日を押すとその週を開く
+- 続ける画面(`/habit`): 日記を続けて書いている日数・いちばん長く続いた日数・書いた日の数と、この 6 週間のうち書いた日を並べる
+  (日を押すとその週を開く)。今日まだ書いていなくても、昨日まで続いていれば途切れたことにしない。未来へ送った日記は書いた日に、
+  書き足した過去の日記はその日記の日に数える。続いている日数はナビの「Habit」の横にも出し、日記を書くと数え直す。
+  下の「Reminder」で、今日まだ書いていないときに、選んだ時刻(日本時間、30 分ごと)に端末へ知らせる(Web Push。端末ごとに付ける)。
+  iPhone・iPad はホーム画面に入れて開いたときだけ、Brave は設定の「Use Google services for push messaging」を入れたときだけ使える。
+  サインアウトした端末には出さない。送る側は `.docs/aws-deploy.md` の「書いていない日の知らせ」で建て、建てるまでは案内だけを出す
 - データの画面(`/data`): 取り込みと書き出し。以前の API の SQLite の db ファイルを選ぶと、中の人ごとの件数を出し、選んだ人の日記と
   コメントを自分の行として取り込む。日記・コメントの CSV の取り込みと、取り込み直せる形の CSV の書き出しもここ。
   どの取り込みも、時刻と本文が同じ行が既にあれば足さないので、同じファイルや新しいファイルを取り込み直してよい
@@ -90,6 +96,7 @@ API 側は `DIARY_API_KEYS` に呼ぶ側ごとの鍵の SHA-256 を `gui=sha256:
 | GET | `/api/diaries/{id}/similar` | 日記一件に似た日記の数と、似ている順の頭の 50 件。元の日記は除く(`ListSimilarDiaries`) |
 | GET | `/api/on-this-day?day=&around_days=` | `day` と同じ月日の前後の日記を、年ごとに(`ListOnThisDay`) |
 | GET | `/api/diary-counts?start_date=&end_date=` | 日ごとの日記の件数と文字数(`CountDiariesByDay`) |
+| GET | `/api/habit` | 日記を続けて書いている日数と、書いた日(`ReadHabit`。本文は返さない) |
 | POST | `/api/future-diaries` | 日記を未来へ送る。`{"text", "deliver_on"}`(`SendFutureDiary`) |
 | GET | `/api/future-diaries` | まだ届いていない日記の、届く時刻と書いた時刻(`ListFutureDiaries`。本文は返さない) |
 | PUT | `/api/diaries/{id}/tag` | 日記にタグを付ける。`{"tag_id"}`(null で外す)(`SetDiaryTag`) |
@@ -107,10 +114,15 @@ API 側は `DIARY_API_KEYS` に呼ぶ側ごとの鍵の SHA-256 を `gui=sha256:
 | GET | `/api/csv/{diary\|comment}` | 取り込み直せる形の CSV(`text/csv`、ダウンロード) |
 | POST | `/api/legacy-db/summary` | 以前の SQLite の db ファイル(本文にそのまま。`application/octet-stream`)の、人ごとの件数(`SummarizeLegacyDb`) |
 | POST | `/api/legacy-db/import?source_user_id=` | 同じファイルから、`source_user_id` の日記とコメントを取り込む(`ImportLegacyDb`) |
+| GET | `/api/reminders` | 知らせの公開鍵と、端末ごとの知らせ(`ListReminders`)。公開鍵が無ければ(知らせを建てていなければ)`null` と空の一覧 |
+| PUT | `/api/reminders` | 端末(ブラウザの購読)に知らせを付ける・時刻を変える。`{"endpoint", "p256dh", "auth", "remind_at"}`(`SetReminder`) |
+| DELETE | `/api/reminders/{id}` | 端末一つの知らせをやめる(`DeleteReminder`) |
+| POST | `/internal/reminders/claim` | 今送る知らせを、全員の分まとめて引き取る(`ClaimDueReminders`)。知らせを送る側の合言葉だけが通る |
+| POST | `/internal/reminders/forget` | もう無い届け先を消す。`{"endpoints"}`(`ForgetEndpoints`)。同上 |
 | GET | `/api/health` | db の種類(`{"dialect": "postgresql"}`) |
 | GET | `/api/ping` | 起きているかだけ(`DIARY_API_KEYS` があっても合言葉なしで通す) |
 
-`/api/ping` と `/api/health` 以外は `x-diary-user` が要る(無ければ 401)。他の人の日記・コメント・タグと、まだ届いていない未来の日記は 404。
+`/api/ping`・`/api/health`・`/internal/*` 以外は `x-diary-user` が要る(無ければ 401)。他の人の日記・コメント・タグと、まだ届いていない未来の日記は 404。
 
 型を変えたら OpenAPI と TS の型を作り直す。
 

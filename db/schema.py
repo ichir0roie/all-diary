@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime
+from datetime import date, datetime, time
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint, create_engine
+from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, Index, Integer, String, Time, UniqueConstraint, create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, declared_attr, mapped_column, relationship
 
@@ -75,6 +75,21 @@ class Comment(Post):
     diary: Mapped[Diary] = relationship(back_populates="comments", lazy="raise")
 
     __table_args__ = (Index("ix_comment_diary_id", "diary_id"), Index("ix_comment_tag_id", "tag_id"))
+
+
+class Reminder(Base):
+    """今日まだ日記を書いていないときに、端末へ出す知らせ。端末(ブラウザの購読。PushSubscription)ごとに一行。"""
+
+    __tablename__ = "reminder"
+
+    user_id: Mapped[str] = mapped_column(String, nullable=False, comment="知らせを受ける人。Cognito のユーザーの sub", sort_order=10)
+    endpoint: Mapped[str] = mapped_column(String, nullable=False, comment="知らせの届け先。端末ごとに違う、プッシュサービスの URL", sort_order=20)
+    p256dh: Mapped[str] = mapped_column(String, nullable=False, comment="知らせを暗号にする、端末の公開鍵(base64url)", sort_order=30)
+    auth: Mapped[str] = mapped_column(String, nullable=False, comment="同じく、端末と分け合う秘密(base64url)", sort_order=40)
+    remind_at: Mapped[time] = mapped_column(Time, nullable=False, comment="知らせる時刻(日本時間)", sort_order=50)
+    done_on: Mapped[date | None] = mapped_column(Date, comment="最後に知らせを済ませた日(日本時間)。この日はもう出さない", sort_order=60)
+
+    __table_args__ = (UniqueConstraint("endpoint", name="uq_reminder_endpoint"), Index("ix_reminder_user_id", "user_id"))
 
 
 # 読み書きする db の SQLAlchemy の URL。手元は踏み台越しの RDS(`tool.aws.rds --serve`)、Lambda は VPC の中の RDS、

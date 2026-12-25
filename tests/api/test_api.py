@@ -1,4 +1,5 @@
 """API(`gui/api/app.py`)。エンドポイントごとに、なるべく多くの値を渡す一件を通す。"""
+import base64
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 
@@ -175,6 +176,32 @@ def test_similar_diaries(client, book):
     assert response.status_code == 200
     assert response.json()["total"] == 1
     assert response.json()["diaries"][0]["diary"]["id"] == created.json()["id"]
+
+
+def test_habit(client, book):
+    response = client.get("/api/habit", headers=as_user(book.user_id))
+
+    assert response.status_code == 200
+    assert response.json()["longest"] == {"days": 3, "start_date": "2024-07-01", "end_date": "2024-07-03"}
+
+
+def test_reminders(client, book, monkeypatch):
+    reminder = {"endpoint": f"https://fcm.googleapis.com/fcm/send/{book.user_id}", "remind_at": "21:00",
+                "p256dh": base64.urlsafe_b64encode(bytes(65)).decode(), "auth": base64.urlsafe_b64encode(bytes(16)).decode()}
+    user = as_user(book.user_id)
+
+    added = client.put("/api/reminders", json=reminder, headers=user)
+    not_set_up = client.get("/api/reminders", headers=user)
+    monkeypatch.setattr("gui.api.app._PUSH_PUBLIC_KEY", "public")
+    listed = client.get("/api/reminders", headers=user)
+    claimed = client.post("/internal/reminders/claim")
+    deleted = client.delete(f"/api/reminders/{added.json()['id']}", headers=user)
+
+    assert added.status_code == 200
+    assert not_set_up.json() == {"public_key": None, "reminders": []}
+    assert listed.json() == {"public_key": "public", "reminders": [added.json()]}
+    assert claimed.status_code == 200
+    assert deleted.json() == {"reminders": 1}
 
 
 def test_similar_to_diary(client, book):

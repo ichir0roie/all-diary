@@ -76,6 +76,29 @@ export const api = {
   imageTag: "main",
 };
 
+// 合言葉(API の x-diary-api-key)の本体の置き場所。reminder は知らせを送る側(DiaryReminder)のもの
+export function apiKeyParameter(caller: "gui" | "reminder"): string {
+  return `${parameterPrefix}/api-keys/${caller}`;
+}
+
+// 書いていない日の知らせ(Web Push)の鍵。infra/bin/push-keys.ts が作る。公開鍵が無ければ、知らせの無い形で建てる
+export const push = {
+  vapidParameter: `${parameterPrefix}/push/vapid`,
+  publicKeyParameter: `${parameterPrefix}/push/public-key`,
+};
+
+/** SSM のパラメータの値。無ければ undefined */
+export function readParameter(name: string): string | undefined {
+  try {
+    return execFileSync("aws", [
+      "ssm", "get-parameter", "--name", name, "--with-decryption", "--query", "Parameter.Value", "--output", "text",
+    ], { encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  } catch (error) {
+    if (String((error as { stderr?: string }).stderr).includes("ParameterNotFound")) return undefined;
+    throw error;
+  }
+}
+
 // 同じ RDS のインスタンスを ai-novel-core と使い回しても混ざらないよう、db を分ける
 export const databaseName = "diary";
 // アプリが使う db のロール。行の読み書きだけを許す(infra/sql/diary_app.sql)

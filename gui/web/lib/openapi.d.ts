@@ -182,6 +182,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/habit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Habit
+         * @description 日記を続けて書いている日数と、書いた日。
+         */
+        get: operations["read_habit_api_habit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/future-diaries": {
         parameters: {
             query?: never;
@@ -380,6 +400,47 @@ export interface paths {
         patch: operations["update_tag_api_tags__tag_id__patch"];
         trace?: never;
     };
+    "/api/reminders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Reminders
+         * @description 書いていない日の知らせを端末ごとに。知らせを用意していなければ、表が無くても動くよう db を読まない。
+         */
+        get: operations["list_reminders_api_reminders_get"];
+        /**
+         * Set Reminder
+         * @description 端末に知らせを付ける。既に付いていれば時刻を変える。
+         */
+        put: operations["set_reminder_api_reminders_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reminders/{reminder_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Reminder */
+        delete: operations["delete_reminder_api_reminders__reminder_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/csv/{kind}": {
         parameters: {
             query?: never;
@@ -524,6 +585,11 @@ export interface components {
             /** Comments */
             comments: number;
         };
+        /** DeletedReminders */
+        DeletedReminders: {
+            /** Reminders */
+            reminders: number;
+        };
         /** DeletedTag */
         DeletedTag: {
             /** Id */
@@ -609,6 +675,26 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * Habit
+         * @description 日記を書く習慣の記録。日は日本時間の暦の日。
+         */
+        Habit: {
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /** Wrote Today */
+            wrote_today: boolean;
+            /** Streak */
+            streak: number;
+            longest: components["schemas"]["Streak"] | null;
+            /** Written Days */
+            written_days: number;
+            /** Recent Days */
+            recent_days: string[];
+        };
         /** Health */
         Health: {
             /** Dialect */
@@ -669,6 +755,45 @@ export interface components {
             /** Diaries */
             diaries: components["schemas"]["DiaryRecord"][];
         };
+        /**
+         * ReminderForm
+         * @description ブラウザの購読(PushSubscription)と、知らせる時刻。
+         */
+        ReminderForm: {
+            /** Endpoint */
+            endpoint: string;
+            /** P256Dh */
+            p256dh: string;
+            /** Auth */
+            auth: string;
+            /**
+             * Remind At
+             * Format: time
+             */
+            remind_at: string;
+        };
+        /**
+         * ReminderRecord
+         * @description 端末(ブラウザ)一つの、書いていない日の知らせ。
+         */
+        ReminderRecord: {
+            /** Id */
+            id: number;
+            /** Endpoint */
+            endpoint: string;
+            /**
+             * Remind At
+             * Format: time
+             */
+            remind_at: string;
+        };
+        /** Reminders */
+        Reminders: {
+            /** Public Key */
+            public_key: string | null;
+            /** Reminders */
+            reminders: components["schemas"]["ReminderRecord"][];
+        };
         /** SimilarDiaries */
         SimilarDiaries: {
             /** Total */
@@ -686,6 +811,24 @@ export interface components {
         SimilarSearchRequest: {
             /** Text */
             text: string;
+        };
+        /**
+         * Streak
+         * @description 続けて書いた日のひとまとまり。両端を含む。
+         */
+        Streak: {
+            /** Days */
+            days: number;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
         };
         /**
          * TagChoiceForm
@@ -1062,6 +1205,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DayCount"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_habit_api_habit_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-diary-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Habit"];
                 };
             };
             /** @description Validation Error */
@@ -1645,6 +1819,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TagRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_reminders_api_reminders_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-diary-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reminders"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_reminder_api_reminders_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-diary-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReminderForm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReminderRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_reminder_api_reminders__reminder_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-diary-user"?: string | null;
+            };
+            path: {
+                reminder_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedReminders"];
                 };
             };
             /** @description Validation Error */

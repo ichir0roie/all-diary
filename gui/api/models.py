@@ -8,6 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from data_access_logic.diary.form import DaySpanForm
+from data_access_logic.reminder.record import ReminderRecord
 
 # CSV で出し入れする表
 CsvKind = Literal["diary", "comment"]
@@ -35,6 +36,17 @@ class DiarySpansRequest(BaseModel):
 class TagIdsRequest(BaseModel):
     # タグで探す画面で選んだタグ
     tag_ids: list[int] = Field(min_length=1)
+
+
+class Reminders(BaseModel):
+    # ブラウザが購読するときに渡す、知らせを送る側の公開鍵(VAPID)。None なら、この API は知らせを用意していない
+    public_key: str | None
+    reminders: list[ReminderRecord]
+
+
+class EndpointsRequest(BaseModel):
+    # プッシュサービスが、もう無いと答えた届け先
+    endpoints: list[str]
 
 
 # ファイルを本文にそのまま載せる要求(以前の SQLite の db ファイル)。読むのは `Request.body()` なので、OpenAPI にだけ形を書く

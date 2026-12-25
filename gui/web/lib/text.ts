@@ -15,6 +15,7 @@ export const T = {
     tagSearch: "Tag Search",
     past: "Past Day",
     onThisDay: "On This Day",
+    habit: "Habit",
     heatmap: "Heatmap",
     similar: "Similar",
     data: "Data",
@@ -120,6 +121,34 @@ export const T = {
     weekdays: ["", "Mon", "", "Wed", "", "Fri", ""],
     months: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
     noDiaryYet: "No diary yet.",
+  },
+
+  habit: {
+    title: "Habit",
+    days: (days: number) => `${days.toLocaleString()} day${days === 1 ? "" : "s"}`,
+    streak: "Current streak",
+    wroteToday: "You wrote today.",
+    notYet: "Write today to keep it going.",
+    start: "Write today to start a streak.",
+    longest: "Longest streak",
+    period: (start: string, end: string) => (start === end ? start : `${start} – ${end}`),
+    writtenDays: "Days written",
+    recent: "Last 6 weeks",
+    day: (day: string, wrote: boolean) => `${day}: ${wrote ? "written" : "not written"}`,
+    badge: (days: number, wroteToday: boolean) => `${days}-day streak${wroteToday ? "" : ", not written today yet"}`,
+  },
+
+  reminder: {
+    title: "Reminder",
+    hint: "Notifies this device at the time you pick (JST) on days you have not written yet.",
+    at: "At",
+    turnOn: "Remind me",
+    turnOff: "Turn off",
+    on: (time: string) => `This device is reminded at ${time}.`,
+    denied: "Notifications are blocked. Allow them for this site in the browser, then try again.",
+    failed: (error: string) => `Could not change the reminder: ${error}`,
+    unsupported: "This browser cannot receive notifications. On iPhone and iPad, add this app to the Home Screen and open it from there.",
+    notSetUp: "Reminders are not set up on this server.",
   },
 
   tag: {
