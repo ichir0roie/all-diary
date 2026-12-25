@@ -6,14 +6,18 @@ import DayInput from "@/components/DayInput";
 import DiaryCard from "@/components/DiaryCard";
 import { commitDiary, listDiaries, type DiaryRecord } from "@/lib/api";
 import { addDays, nowMinute, slashDay, today } from "@/lib/date";
+import { loadDraft, saveDraft } from "@/lib/draft";
 import { isSubmitKey } from "@/lib/keys";
 import { T } from "@/lib/text";
+import { useUserId } from "@/lib/user";
 
 // 日記は一日の終わりに書くことが多いので、書き足す日記もその頃に置く
 const DEFAULT_TIME = "21:00";
 
-/** 書かなかった過去の日に、日付と時刻を選んで日記を書き足す。選んだ日に既にある日記も並べる */
+/** 書かなかった過去の日に、日付と時刻を選んで日記を書き足す。選んだ日に既にある日記も並べる。
+ * 書きかけは選んだ日付・時刻ごと端末に残し、次に開いたとき続きから書ける */
 export default function Past() {
+  const userId = useUserId();
   // next build が書き出す HTML に建てた日の日付が残らないよう、日付はブラウザで開いてから決める
   const [day, setDay] = useState<string | null>(null);
   const [time, setTime] = useState(DEFAULT_TIME);
@@ -25,7 +29,12 @@ export default function Past() {
   const [listError, setListError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
 
-  useEffect(() => setDay(addDays(today(), -1)), []);
+  useEffect(() => {
+    const draft = loadDraft(userId, "past");
+    setDay(draft?.day || addDays(today(), -1));
+    setTime(draft?.time || DEFAULT_TIME);
+    setText(draft?.text ?? "");
+  }, [userId]);
 
   useEffect(() => {
     // 日付の欄を消した間("")は読まない
@@ -45,12 +54,22 @@ export default function Past() {
   const inFuture = `${day}T${time}` > nowMinute();
   const canPost = !posting && text.trim() !== "" && day !== "" && time !== "" && !inFuture;
 
+  /** 書きかけに、変えた欄を重ねる */
+  const write = (changed: Partial<{ text: string; day: string; time: string }>) => {
+    const next = { text, day, time, ...changed };
+    setText(next.text);
+    setDay(next.day);
+    setTime(next.time);
+    saveDraft(userId, "past", next);
+  };
+
   const post = async () => {
     setPosting(true);
     setError(null);
     try {
       await commitDiary(text, `${day}T${time}:00+09:00`);
       setText("");
+      saveDraft(userId, "past", { text: "" });
       setPostedDay(day);
       setReload(reload + 1);
     } catch (e) {
@@ -67,11 +86,11 @@ export default function Past() {
       <div className="toolbar">
         <label className="inline-field">
           {T.past.day}
-          <DayInput max={today()} value={day} onChange={setDay} />
+          <DayInput max={today()} value={day} onChange={(next) => write({ day: next })} />
         </label>
         <label className="inline-field">
           {T.past.time}
-          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+          <input type="time" value={time} onChange={(e) => write({ time: e.target.value })} />
         </label>
       </div>
       <div className="past-input">
@@ -80,7 +99,7 @@ export default function Past() {
           rows={Math.max(4, text.split("\n").length)}
           placeholder={T.past.placeholder}
           onChange={(e) => {
-            setText(e.target.value);
+            write({ text: e.target.value });
             setPostedDay(null);
           }}
           onKeyDown={(e) => {

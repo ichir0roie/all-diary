@@ -41,4 +41,4 @@ Claude はユーザへの返答を常に日本語で書く。
 途中経過や失敗の知らせは `logging`(モジュールごとの `logger`)で出す。`print` は `show()` のように、標準出力に出すものが結果そのものの所だけに使う。
 SQLAlchemy のセッションは、引数も変数も `s` と書く(`s: Session`、`with get_env_session() as s:`)。
 python を直したら、ルートで `uvx ruff check .` と `npx pyright --pythonpath .venv/bin/python` を回す(設定は `ruff.toml` / `pyrightconfig.json`)。
-画面(`gui/web`)を直したら、`gui/web` で `npm run typecheck` と `npm run lint` を回す。
+画面(`gui/web`)を直したら、`gui/web` で `npm run typecheck` と `npm run lint` と `npm test` を回す。

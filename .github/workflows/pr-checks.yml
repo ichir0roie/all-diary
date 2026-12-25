@@ -69,6 +69,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run lint
 
+      - name: test
+        if: ${{ !cancelled() }}
+        run: npm test
+
       # ユーザープールの変数が無いので、ログインを掛けない形で建つ。建つことだけを確かめ、成果物は使わない
       - name: build
         if: ${{ !cancelled() }}
