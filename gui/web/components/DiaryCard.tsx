@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type MouseEvent } from "react";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import MarkedText from "@/components/MarkedText";
 import PopupMenu, { type MenuItem } from "@/components/PopupMenu";
 import TagDialog from "@/components/TagDialog";
 import TextDialog from "@/components/TextDialog";
@@ -32,13 +33,15 @@ type Dialog =
 
 type Props = {
   diary: DiaryRecord;
+  // 本文とコメントの中で印を付ける言葉(言葉で探す画面)
+  words?: string[];
   // 消したあと、並べている側が一覧から除く
   onDeleted: (diaryId: number) => void;
 };
 
 /** 日記一件とコメント。日記を押すと「コメント・似た日記・タグ・書き直す・消す」、コメントを押すと「タグ・書き直す・消す」のメニューを開く。
  * 書き足し・書き直しはこのカードの中だけで反映する(週を読み直さない) */
-export default function DiaryCard({ diary: initial, onDeleted }: Props) {
+export default function DiaryCard({ diary: initial, words = [], onDeleted }: Props) {
   const router = useRouter();
   const [diary, setDiary] = useState(initial);
   const [comments, setComments] = useState<CommentRecord[]>(initial.comments);
@@ -74,7 +77,7 @@ export default function DiaryCard({ diary: initial, onDeleted }: Props) {
           {diary.written_at && <span className="badge">{T.diary.fromPast(dateOnly(diary.written_at))}</span>}
           {diary.tag && <TagChip tag={diary.tag} />}
         </div>
-        <div className="text">{diary.text}</div>
+        <div className="text"><MarkedText text={diary.text} words={words} /></div>
         {comments.length > 0 && (
           <ul className="comments">
             {comments.map((comment) => (
@@ -83,7 +86,7 @@ export default function DiaryCard({ diary: initial, onDeleted }: Props) {
                   {dateTime(comment.time)}
                   {comment.tag && <TagChip tag={comment.tag} />}
                 </div>
-                <div className="text">{comment.text}</div>
+                <div className="text"><MarkedText text={comment.text} words={words} /></div>
               </li>
             ))}
           </ul>

@@ -122,6 +122,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/diaries/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search Diaries
+         * @description `words` のどれもが本文かコメントに含まれる日記の数と、新しい順の頭の何件か。探す言葉はアクセスログに残さないよう、本文で受ける。
+         */
+        post: operations["search_diaries_api_diaries_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/diaries/similar": {
         parameters: {
             query?: never;
@@ -620,6 +640,20 @@ export interface components {
             /** Comments */
             comments: components["schemas"]["CommentRecord"][];
         };
+        /** DiarySearchForm */
+        DiarySearchForm: {
+            /** Words */
+            words: string;
+            /** Start Date */
+            start_date?: string | null;
+            /** End Date */
+            end_date?: string | null;
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+        };
         /**
          * DiarySpan
          * @description 頼まれた日付の範囲(両端を含む)と、その間の日記。
@@ -647,6 +681,13 @@ export interface components {
         DiaryUpdateForm: {
             /** Text */
             text: string;
+        };
+        /** FoundDiaries */
+        FoundDiaries: {
+            /** Total */
+            total: number;
+            /** Diaries */
+            diaries: components["schemas"]["DiaryRecord"][];
         };
         /** FutureDiaryCreateForm */
         FutureDiaryCreateForm: {
@@ -1102,6 +1143,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TextTagged"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_diaries_api_diaries_search_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-diary-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiarySearchForm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundDiaries"];
                 };
             };
             /** @description Validation Error */

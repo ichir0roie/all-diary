@@ -35,7 +35,7 @@ from data_access_logic.csv_file.record import Imported
 from data_access_logic.diary.commit_diary import CommitDiary
 from data_access_logic.diary.count_diaries_by_day import CountDiariesByDay
 from data_access_logic.diary.delete_diary import DeleteDiary
-from data_access_logic.diary.form import DiaryCreateForm, DiaryUpdateForm, FutureDiaryCreateForm
+from data_access_logic.diary.form import DiaryCreateForm, DiarySearchForm, DiaryUpdateForm, FutureDiaryCreateForm
 from data_access_logic.diary.list_diaries import ListDiaries
 from data_access_logic.diary.list_diaries_in_spans import ListDiariesInSpans
 from data_access_logic.diary.list_future_diaries import ListFutureDiaries
@@ -43,8 +43,9 @@ from data_access_logic.diary.list_on_this_day import ListOnThisDay
 from data_access_logic.diary.list_similar_diaries import ListSimilarDiaries
 from data_access_logic.diary.list_tagged_diaries import ListTaggedDiaries
 from data_access_logic.diary.read_diary import ReadDiary
-from data_access_logic.diary.record import (DayCount, DeletedDiary, DiaryRecord, DiarySpan, FutureDiaryRecord,
-                                            OnThisDayYear, SimilarDiaries, TextTagged)
+from data_access_logic.diary.record import (DayCount, DeletedDiary, DiaryRecord, DiarySpan, FoundDiaries,
+                                            FutureDiaryRecord, OnThisDayYear, SimilarDiaries, TextTagged)
+from data_access_logic.diary.search_diaries import SearchDiaries
 from data_access_logic.diary.search_similar_diaries import SearchSimilarDiaries
 from data_access_logic.diary.send_future_diary import SendFutureDiary
 from data_access_logic.diary.set_diary_tag import SetDiaryTag
@@ -197,6 +198,12 @@ def tag_diaries_by_text(request: TagIdsRequest, user_id: UserId, s: Db) -> TextT
     """本文に `tag_ids` のタグのどれかの名前が含まれ、まだタグの無い日記にタグを付け、その数を返す。タグで探す画面が、探す前に呼ぶ。"""
     with s.begin():
         return TagDiariesByText(user_id, request.tag_ids).execute(s)
+
+
+@app.post("/api/diaries/search", response_model=FoundDiaries)
+def search_diaries(search: DiarySearchForm, user_id: UserId, s: Db) -> FoundDiaries:
+    """`words` のどれもが本文かコメントに含まれる日記の数と、新しい順の頭の何件か。探す言葉はアクセスログに残さないよう、本文で受ける。"""
+    return SearchDiaries(user_id, search).execute(s)
 
 
 @app.post("/api/diaries/similar", response_model=SimilarDiaries)

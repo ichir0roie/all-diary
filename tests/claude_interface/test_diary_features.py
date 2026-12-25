@@ -8,13 +8,14 @@ from data_access_logic.comment.form import CommentCreateForm
 from data_access_logic.constants import JST
 from data_access_logic.diary.count_diaries_by_day import CountDiariesByDay
 from data_access_logic.diary.delete_diary import DeleteDiary
-from data_access_logic.diary.form import DaySpanForm, DiaryUpdateForm, FutureDiaryCreateForm
+from data_access_logic.diary.form import DaySpanForm, DiarySearchForm, DiaryUpdateForm, FutureDiaryCreateForm
 from data_access_logic.diary.list_diaries import ListDiaries
 from data_access_logic.diary.list_diaries_in_spans import ListDiariesInSpans
 from data_access_logic.diary.list_future_diaries import ListFutureDiaries
 from data_access_logic.diary.list_on_this_day import ListOnThisDay, same_day_in
 from data_access_logic.diary.list_similar_diaries import ListSimilarDiaries
 from data_access_logic.diary.read_diary import ReadDiary
+from data_access_logic.diary.search_diaries import SearchDiaries
 from data_access_logic.diary.search_similar_diaries import SearchSimilarDiaries, grams
 from data_access_logic.diary.send_future_diary import SendFutureDiary
 from data_access_logic.diary.update_diary import UpdateDiary
@@ -122,6 +123,60 @@ def test_count_diaries_by_day(shown, book):
                       {"day": "2024-07-03", "diaries": 1, "chars": len("7 月 3 日の日記")}]
     assert [day["day"] for day in CountDiariesByDay(book.user_id, start_date=date(2024, 7, 2)).run()] == [
         "2024-07-02", "2024-07-03"]
+
+
+def test_search_diaries(shown, book):
+    old, commented, _ = add_diaries(
+        book.user_id, (datetime(2023, 5, 1, 21, 0, tzinfo=JST), "駅前の本屋で文庫本を買った。"),
+        (datetime(2023, 5, 2, 0, 0, tzinfo=JST), "駅前を通った。"), (datetime(2023, 5, 3, 21, 0, tzinfo=JST), "カレーを作りすぎた。"))
+    CommitComment(book.user_id, CommentCreateForm(diary_id=commented, text="このあと本屋に寄った")).run()
+    add_diaries(book.other_user_id, (datetime(2023, 5, 1, 21, 0, tzinfo=JST), "駅前の本屋"))
+
+    # 言葉は、日記の本文とコメントに分かれていてもよい。区切りは全角の空白でもよい
+    result = shown(SearchDiaries(book.user_id, DiarySearchForm(words="駅前　本屋")))
+
+    assert result["total"] == 2
+    assert [diary["id"] for diary in result["diaries"]] == [commented, old]
+    assert SearchDiaries(book.user_id, DiarySearchForm(words="駅前 カレー")).run() == {"total": 0, "diaries": []}
+
+
+def test_search_diaries_in_days(shown, book):
+    first, last, _ = add_diaries(
+        book.user_id, (datetime(2023, 5, 1, 0, 0, tzinfo=JST), "本屋"), (datetime(2023, 5, 2, 23, 59, tzinfo=JST), "本屋"),
+        (datetime(2023, 5, 3, 0, 0, tzinfo=JST), "本屋"))
+
+    def found(**days):
+        return [diary["id"] for diary in shown(SearchDiaries(book.user_id, DiarySearchForm(words="本屋", **days)))["diaries"]]
+
+    assert found(start_date=date(2023, 5, 1), end_date=date(2023, 5, 2)) == [last, first]
+    assert found(end_date=date(2023, 5, 1)) == [first]
+    with pytest.raises(ValueError, match="end_date"):
+        found(start_date=date(2023, 5, 2), end_date=date(2023, 5, 1))
+
+
+def test_search_diaries_limit(shown, book):
+    ids = add_diaries(book.user_id, *((datetime(2023, 5, day, 21, 0, tzinfo=JST), "本屋") for day in (1, 2, 3)))
+
+    result = shown(SearchDiaries(book.user_id, DiarySearchForm(words="本屋", limit=2)))
+
+    assert (result["total"], [diary["id"] for diary in result["diaries"]]) == (3, [ids[2], ids[1]])
+
+
+def test_search_diaries_takes_words_as_typed(shown, book):
+    percent, _ = add_diaries(book.user_id, (datetime(2023, 5, 1, 21, 0, tzinfo=JST), "Python を 100% 使った"),
+                             (datetime(2023, 5, 2, 21, 0, tzinfo=JST), "100 円で python の本"))
+
+    # LIKE の記号も、ただの文字として探す。英字の大小は分けない
+    found = shown(SearchDiaries(book.user_id, DiarySearchForm(words="100% PYTHON")))
+    assert [diary["id"] for diary in found["diaries"]] == [percent]
+    with pytest.raises(ValueError, match="言葉"):
+        SearchDiaries(book.user_id, DiarySearchForm(words=" 　")).run()
+
+
+def test_search_diaries_hides_sealed_diary(shown, book):
+    add_diaries(book.user_id, (datetime.now(JST) + timedelta(days=10), "封をした本屋"), written_at=datetime.now(JST))
+
+    assert shown(SearchDiaries(book.user_id, DiarySearchForm(words="本屋")))["total"] == 0
 
 
 def test_grams():
