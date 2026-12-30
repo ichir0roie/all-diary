@@ -10,6 +10,7 @@ import { T } from "@/lib/text";
 
 const LINKS = [
   { href: "/", label: T.nav.diary },
+  { href: "/search", label: T.nav.search },
   { href: "/tag-search", label: T.nav.tagSearch },
   { href: "/past", label: T.nav.past },
   { href: "/on-this-day", label: T.nav.onThisDay },

@@ -67,6 +67,12 @@ class DayCount(Material):
     chars: int
 
 
+class FoundDiaries(Material):
+    # 言葉の当てはまる日記の数。`diaries` は新しい順の頭の何件か
+    total: int
+    diaries: list[DiaryRecord]
+
+
 class SimilarDiary(Material):
     # 0 から 1。探した文章の言葉(二文字ずつ)のうち、この日記に出てくるものの重みの割合
     score: float

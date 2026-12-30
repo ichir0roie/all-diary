@@ -17,6 +17,8 @@ export type Habit = components["schemas"]["Habit"];
 export type Reminders = components["schemas"]["Reminders"];
 export type ReminderRecord = components["schemas"]["ReminderRecord"];
 export type DayCount = components["schemas"]["DayCount"];
+export type DiarySearch = components["schemas"]["DiarySearchForm"];
+export type FoundDiaries = components["schemas"]["FoundDiaries"];
 export type SimilarDiaries = components["schemas"]["SimilarDiaries"];
 export type TagRecord = components["schemas"]["TagRecord"];
 export type TagUsage = components["schemas"]["TagUsage"];
@@ -142,6 +144,10 @@ export const setReminder = (reminder: { endpoint: string; p256dh?: string; auth?
 export const deleteReminder = (reminderId: number) => request(`/api/reminders/${reminderId}`, { method: "DELETE" });
 
 export const readDiary = (diaryId: number) => api<DiaryRecord>(`/api/diaries/${diaryId}`);
+
+/** `words`(空白区切り)のどれもが本文かコメントに含まれる日記を、新しい順に */
+export const searchDiaries = (search: DiarySearch, signal?: AbortSignal) =>
+  api<FoundDiaries>("/api/diaries/search", { method: "POST", body: JSON.stringify(search), signal });
 
 /** 日記一件に似た日記(元の日記は除く)。似ている順 */
 export const listSimilarDiaries = (diaryId: number) => api<SimilarDiaries>(`/api/diaries/${diaryId}/similar`);
