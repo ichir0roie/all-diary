@@ -16,7 +16,7 @@ from data_access_logic.diary.send_future_diary import SendFutureDiary
 from data_access_logic.diary.store_embeddings import StoreEmbeddings
 from data_access_logic.diary.update_diary import UpdateDiary
 from data_access_logic.entrypoint import UnknownRecordError
-from db.schema import EMBEDDING_DIMENSIONS, Diary, DiaryEmbedding, get_env_session
+from db.schema import EMBEDDING_DIMENSIONS, Diary, DiaryEmbedding, user_session
 
 
 def vector(*head: float) -> list[float]:
@@ -25,18 +25,18 @@ def vector(*head: float) -> list[float]:
 
 def store(user_id: str, vectors: dict[int, list[float]]) -> StoredEmbeddings:
     """`vectors` の日記に、今の本文から作ったことにしてベクトルを書く。"""
-    with get_env_session() as s:
+    with user_session(user_id) as s:
         stale = ListStaleEmbeddings(user_id, limit=1000).execute(s)
     hashes = {diary.diary_id: diary.source_hash for diary in stale.diaries}
     entrypoint = StoreEmbeddings(user_id, EmbeddingsForm(model=EMBEDDING_MODEL, embeddings=[
         EmbeddingForm(diary_id=diary_id, source_hash=hashes.get(diary_id, ""), embedding=embedding)
         for diary_id, embedding in vectors.items()]))
-    with get_env_session() as s, s.begin():
+    with user_session(user_id) as s, s.begin():
         return entrypoint.execute(s)
 
 
 def add_diaries(user_id: str, times: list[datetime]) -> list[int]:
-    with get_env_session() as s:
+    with user_session(user_id) as s:
         rows = [Diary(user_id=user_id, time=time, text=f"{number} 件目") for number, time in enumerate(times)]
         s.add_all(rows)
         s.commit()
@@ -65,7 +65,7 @@ def test_updated_diary_is_stale_until_stored_again(shown, book):
     assert [(diary["diary_id"], diary["text"]) for diary in stale["diaries"]] == [(book.diary_ids[0], "書き直した日記")]
     store(book.user_id, {book.diary_ids[0]: vector(0, 1)})
     assert shown(ListStaleEmbeddings(book.user_id))["total"] == 0
-    with get_env_session() as s:
+    with user_session(book.user_id) as s:
         rows = s.query(DiaryEmbedding).filter_by(diary_id=book.diary_ids[0]).all()
         assert [row.embedding for row in rows] == [vector(0, 1)]
 
@@ -83,7 +83,7 @@ def test_delete_diary_with_embedding(shown, book):
 
     shown(DeleteDiary(book.user_id, book.diary_ids[1]))
 
-    with get_env_session() as s:
+    with user_session(book.user_id) as s:
         assert s.query(DiaryEmbedding).filter_by(diary_id=book.diary_ids[1]).count() == 0
 
 
@@ -144,7 +144,7 @@ def test_common_direction_is_ignored(shown, book):
 def test_shortness_is_ignored(shown, book):
     # 先頭の成分が短さ、次が長さ、残りが話題。ひとつの平均を引くだけでは、話題より短さの同じ日記が近い
     ids = add_diaries(book.user_id, [datetime(2022, 1 + number // 25, 1 + number % 25, tzinfo=JST) for number in range(48)])
-    with get_env_session() as s, s.begin():
+    with user_session(book.user_id) as s, s.begin():
         for diary in s.query(Diary).filter(Diary.id.in_(ids[24:])):
             diary.text = "十二文字より長い、ふつうの日記"
     topics = [[float(number % 24 == topic) for topic in range(24)] for number in range(48)]

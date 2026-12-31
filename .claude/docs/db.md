@@ -22,7 +22,8 @@ python はリポジトリのルートの `.venv/bin/python` で呼べば、そ�
 
 ## 読み書きの決まり
 
-- コードから触るときは `from db.schema import get_env_session` で `Session` を開く。`engine` も同じモジュールにある
+- コードから触るときは `from db.schema import user_session` で、`user_session(user_id)` の `Session` を開く。見えるのも書けるのも、その人の行だけ
+  (行レベルセキュリティ)。`engine` や `get_env_session()` で直に読むと、誤りにならずに 0 件が返る
 - 作業として db を読み書きするときは `data_access_logic/` の入口越しに、既存の python コードを呼んで行う
 - `data_access_logic/readme.md` を操作前のマニュアルとする。操作の前にその「依頼内容 → 呼ぶコード」の
   対応表を引き、依頼に当たる入口を呼ぶ
@@ -36,11 +37,13 @@ python はリポジトリのルートの `.venv/bin/python` で呼べば、そ�
 ```
 .venv/bin/python -c "
 from sqlalchemy import text
-from db.schema import engine
-with engine.connect() as c:
-    print(c.execute(text('select user_id, count(*), min(time), max(time) from diary group by user_id')).all())
+from db.schema import user_session
+with user_session('<ユーザーの sub>') as s:
+    print(s.execute(text('select count(*), min(time), max(time) from diary')).all())
 "
 ```
+
+人をまたいだ件数などは `diary_app` では読めない。要るときは、理由をユーザに伝えてから、マスター(`tool.aws.rds --`)で本文を含まない形で読む。
 
 ## マイグレーションの確認
 

@@ -6,6 +6,8 @@
   (`start` ではなく `start_date`)。理由の言えない構文(キーワード専用の `*` など)は付けない
 - 入口は、誰の行かを `user_id: str` で最初の引数に受ける。行の中身(フォーム)には `user_id` を入れない(API では、画面の route handler が
   確かめた人を `x-diary-user` で渡し、本文の JSON には入れさせない)
+- 行を読み書きするセッションは、その人のもの(`db.schema.user_session`)にする。入口の `run()` / `show()` は `self.user_id` で、API は `Db` で開くので、
+  ふつうは自分で開かない。人で絞らない入口は、知らせを送る側の `AllRemindersEntrypoint` だけ
 - select の結果は pydantic のモデル(マテリアル。基底は `data_access_logic/material.py` の `Material`)に、ORM のままを渡して詰める。
   型チェッカーの `reportArgumentType` はプロジェクト設定(`pyrightconfig.json`)で切ってあるので、`Model(diary=diary_row)` のように渡してよい
 - マテリアルは ORM の列とリレーションに忠実に写す。リレーションは同じ名前のフィールドに、関係先のモデルを入れ子にして持つ

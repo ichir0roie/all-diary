@@ -8,6 +8,8 @@
   (手元は Docker のコンテナ `diary-postgres`、web のセッションは apt で入れた PostgreSQL)
 - テスト用の db は本番を写さず、`schema.py` から空の db を作る(日記は人の書いたものなので、手元にも写さない)。
   行はテストごとに `conftest.py` の `book` が、毎回新しい `user_id` で足す。前のテストの行が残っていても混ざらない
+- テストの接続は、本番と同じ権限のロール `diary_app` にする(`tool.test.use_app_role`)。行レベルセキュリティが掛かるので、テストで行を足す・読むときは
+  `user_session(<その行の人>)` で開く
 - `conftest.py` はテストの始めに `tool.test.ensure_test_db` を回す。テスト用の db が無いときだけ作る。
   マイグレーションを足したあとなどで版の食い違いの警告が出たら、Claude が次のどちらかを回してから続ける(VS Code のタスクには無い)
 

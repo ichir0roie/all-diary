@@ -13,7 +13,7 @@ from data_access_logic.diary.form import FutureDiaryCreateForm
 from data_access_logic.diary.list_diaries import ListDiaries
 from data_access_logic.diary.list_future_diaries import ListFutureDiaries
 from data_access_logic.diary.send_future_diary import SendFutureDiary
-from db.schema import get_env_session
+from db.schema import user_session
 
 # 以前の db から書き出した CSV の形(列の並び・時刻の書式)
 LEGACY_DIARY_CSV = """user_id,text,id,time
@@ -46,7 +46,7 @@ def test_import_legacy_csv(shown):
 
 
 def test_import_again_skips_existing(book):
-    with get_env_session() as s:
+    with user_session(book.user_id) as s:
         exported = ExportDiaryCsv(book.user_id).execute(s)
 
     assert ImportDiaryCsv(book.user_id, exported.text).run() == {"added": 0, "skipped": 3}

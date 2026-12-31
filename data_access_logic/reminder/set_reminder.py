@@ -3,14 +3,14 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from data_access_logic.constants import JST
 from data_access_logic.entrypoint import CommitEntrypoint
 from data_access_logic.reminder.form import ReminderForm
 from data_access_logic.reminder.record import ReminderRecord
-from db.schema import Reminder
+from db.schema import Reminder, all_reminders
 
 
 class SetReminder(CommitEntrypoint):
@@ -22,6 +22,8 @@ class SetReminder(CommitEntrypoint):
         self.reminder = reminder
 
     def execute(self, s: Session) -> ReminderRecord:
+        with all_reminders(s):
+            s.execute(delete(Reminder).where(Reminder.endpoint == self.reminder.endpoint, Reminder.user_id != self.user_id))
         record = s.scalar(select(Reminder).where(Reminder.endpoint == self.reminder.endpoint)) or Reminder()
         self.reminder.write_to(record)
         record.user_id = self.user_id

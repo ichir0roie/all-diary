@@ -17,7 +17,7 @@ from sqlalchemy.orm.interfaces import ORMOption
 
 from data_access_logic.logs import configure_logging
 from data_access_logic.material import Material
-from db.schema import Base, get_env_session
+from db.schema import Base, all_reminders_session, user_session
 
 
 class UnknownRecordError(ValueError):
@@ -62,8 +62,14 @@ class Entrypoint:
 
 
 class SessionEntrypoint(Entrypoint):
+    # 誰の行を扱うか。入口はどれも、最初の引数で受ける
+    user_id: str
+
+    def open_session(self) -> Session:
+        return user_session(self.user_id)
+
     def result(self) -> BaseModel | Sequence[BaseModel]:
-        with get_env_session() as s:
+        with self.open_session() as s:
             return self.execute(s)
 
     def execute(self, s: Session) -> BaseModel | Sequence[BaseModel]:
@@ -74,7 +80,7 @@ class SessionEntrypoint(Entrypoint):
 # (成功時は抜けるときにまとめて commit、例外時は rollback される)
 class CommitEntrypoint(SessionEntrypoint):
     def result(self) -> BaseModel | Sequence[BaseModel]:
-        with get_env_session() as s, s.begin():
+        with self.open_session() as s, s.begin():
             return self.execute(s)
 
     @staticmethod
@@ -82,3 +88,10 @@ class CommitEntrypoint(SessionEntrypoint):
         """db が決める値(id)と、db が読み替えた値(時刻の時差)を、レスポンスのモデルに詰める前に読み直す。"""
         s.flush()
         s.refresh(record)
+
+
+class AllRemindersEntrypoint(CommitEntrypoint):
+    """知らせを送る側だけが呼ぶ、人で絞らない入口。ほかの人の行に触れるのは知らせ(reminder)だけ。"""
+
+    def open_session(self) -> Session:
+        return all_reminders_session()

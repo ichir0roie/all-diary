@@ -74,7 +74,7 @@ from data_access_logic.tag.form import TagChoiceForm, TagCreateForm, TagUpdateFo
 from data_access_logic.tag.list_tags import ListTags
 from data_access_logic.tag.record import DeletedTag, TagRecord, TagUsage
 from data_access_logic.tag.update_tag import UpdateTag
-from db.schema import engine, get_env_session
+from db.schema import all_reminders_session, engine, user_session
 from gui.api.models import (FILE_BODY, CsvImportRequest, CsvKind, DiarySpansRequest, EndpointsRequest, Health, Reminders)
 from gui.api.user import user_id_dep
 
@@ -141,13 +141,23 @@ async def _require_api_key(request: Request, call_next):
     return await call_next(request)
 
 
-def session_dep() -> Iterator[Session]:
-    with get_env_session() as s:
+UserId = Annotated[str, Depends(user_id_dep)]
+
+
+def session_dep(user_id: UserId) -> Iterator[Session]:
+    with user_session(user_id) as s:
         yield s
 
 
-UserId = Annotated[str, Depends(user_id_dep)]
+def all_reminders_dep() -> Iterator[Session]:
+    with all_reminders_session() as s:
+        yield s
+
+
+# 要求を出した人の行だけが見えるセッション
 Db = Annotated[Session, Depends(session_dep)]
+# 全員の知らせが見えるセッション。`/internal/*` だけで使う
+AllRemindersDb = Annotated[Session, Depends(all_reminders_dep)]
 
 
 @app.exception_handler(UnknownRecordError)
@@ -383,14 +393,14 @@ def delete_reminder(reminder_id: int, user_id: UserId, s: Db) -> DeletedReminder
 
 
 @app.post("/internal/reminders/claim", response_model=list[DueReminder], include_in_schema=False)
-def claim_due_reminders(s: Db) -> list[DueReminder]:
+def claim_due_reminders(s: AllRemindersDb) -> list[DueReminder]:
     """今送る知らせを、全員の分まとめて引き取る。"""
     with s.begin():
         return ClaimDueReminders().execute(s)
 
 
 @app.post("/internal/reminders/forget", response_model=DeletedReminders, include_in_schema=False)
-def forget_endpoints(request: EndpointsRequest, s: Db) -> DeletedReminders:
+def forget_endpoints(request: EndpointsRequest, s: AllRemindersDb) -> DeletedReminders:
     with s.begin():
         return ForgetEndpoints(request.endpoints).execute(s)
 
@@ -427,5 +437,5 @@ async def import_legacy_db(request: Request, source_user_id: str, user_id: UserI
 
 
 def _import_legacy_db(user_id: str, sqlite_bytes: bytes, source_user_id: str) -> LegacyImported:
-    with get_env_session() as s, s.begin():
+    with user_session(user_id) as s, s.begin():
         return ImportLegacyDb(user_id, sqlite_bytes, source_user_id).execute(s)

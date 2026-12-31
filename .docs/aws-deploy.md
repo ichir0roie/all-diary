@@ -241,6 +241,7 @@ API キーは作らない。画面のサーバーが自分のロールの身分�
    その上で合言葉(`x-diary-api-key`)が合わない要求を 401 にする(`/api/ping` だけは通す)。Lambda の `DIARY_API_KEYS` には鍵の SHA-256 だけを
    `gui=sha256:<16 進>` の形で置き、届いた鍵のハッシュと比べるので、CloudFormation の template や Lambda の設定に鍵の本体は載らない
 3. db: Lambda が使うロール `diary_app` には行の読み書き(DML)だけを許す。API に任意の SQL を受ける口は作らず、入口は必ず `user_id` で行を絞る。
+   絞り忘れても、行レベルセキュリティがほかの人の行を止める([security.md](security.md#人ごとに分ける))。
    RDS の自動バックアップを 7 日保ち、削除保護を掛ける
 
 合言葉を替える:

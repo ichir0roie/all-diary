@@ -4,7 +4,7 @@ import { authorize, callApi, encodeQuery } from "@/lib/apiServer";
 export const dynamic = "force-dynamic";
 
 const REQUEST_HEADERS = ["content-type", "accept"];
-const RESPONSE_HEADERS = ["content-type", "cache-control", "location", "content-disposition"];
+const RESPONSE_HEADERS = ["content-type", "location", "content-disposition"];
 
 async function forward(request: NextRequest, context: { params: Promise<{ path: string[] }> }): Promise<Response> {
   const userId = await authorize(request);
@@ -22,7 +22,8 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
     `/api/${path.map(encodeURIComponent).join("/")}${encodeQuery(request.nextUrl.searchParams)}`,
     { headers, body: hasBody ? new Uint8Array(await request.arrayBuffer()) : undefined },
   );
-  const responseHeaders = new Headers();
+  // 人ごとの応答なので、途中の CDN にもブラウザにも貯めさせない(ほかの人に出してしまう)
+  const responseHeaders = new Headers({ "cache-control": "no-store" });
   for (const name of RESPONSE_HEADERS) {
     const value = upstream.headers.get(name);
     if (value) responseHeaders.set(name, value);

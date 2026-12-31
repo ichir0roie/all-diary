@@ -6,14 +6,14 @@ import pytest
 from data_access_logic.constants import JST
 from data_access_logic.habit.read_habit import ReadHabit
 from data_access_logic.query.habit_query import runs
-from db.schema import Diary, get_env_session
+from db.schema import Diary, user_session
 
 TODAY = datetime.now(JST).date()
 
 
 def write(user_id: str, *days_ago: int, at: time = time(0, 0), written_at: datetime | None = None) -> None:
     """`days_ago` 日前の `at` の日記。既定の 0 時は、UTC ではまだ前の日。"""
-    with get_env_session() as s, s.begin():
+    with user_session(user_id) as s, s.begin():
         s.add_all([Diary(user_id=user_id, time=datetime.combine(TODAY - timedelta(days=ago), at, JST), text="日記", written_at=written_at)
                    for ago in days_ago])
 

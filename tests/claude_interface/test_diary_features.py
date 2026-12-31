@@ -19,11 +19,11 @@ from data_access_logic.diary.search_diaries import SearchDiaries
 from data_access_logic.diary.send_future_diary import SendFutureDiary
 from data_access_logic.diary.update_diary import UpdateDiary
 from data_access_logic.entrypoint import UnknownRecordError
-from db.schema import Comment, Diary, get_env_session
+from db.schema import Comment, Diary, user_session
 
 
 def add_diaries(user_id: str, *diaries: tuple[datetime, str], written_at: datetime | None = None) -> list[int]:
-    with get_env_session() as s:
+    with user_session(user_id) as s:
         rows = [Diary(user_id=user_id, time=time, text=text, written_at=written_at) for time, text in diaries]
         s.add_all(rows)
         s.commit()
@@ -47,7 +47,7 @@ def test_delete_diary_with_comments(shown, book):
 
     assert result == {"id": book.diary_ids[1], "comments": 1}
     assert [diary["id"] for diary in ListDiaries(book.user_id).run()] == [book.diary_ids[0], book.diary_ids[2]]
-    with get_env_session() as s:
+    with user_session(book.user_id) as s:
         assert s.get(Comment, book.comment_id) is None
 
 

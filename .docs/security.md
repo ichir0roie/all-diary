@@ -60,10 +60,48 @@ AWS の構成と建て方は [aws-deploy.md](aws-deploy.md)、CI は [ci-cd.md](
 | | db への TLS は、RDS の CA の束で証明書とホスト名を確かめる(`sslmode=verify-full`)。手元からの転送は、踏み台までの SSH の中を通す代わりに確かめない(`require`) | `DiaryApi`・`infra/lambda/Dockerfile` |
 | | db のロール `diary_app` は行の読み書きだけ(DDL 無し)。パスワードを持たず IAM 認証で繋ぐ | `infra/sql/diary_app.sql` |
 | | 任意の SQL を受ける口は無い。入口は必ず `user_id` で行を絞る | `data_access_logic/` |
+| | 絞り忘れても、db がほかの人の行を見せず、書かせない(行レベルセキュリティ)。下の「人ごとに分ける」 | `db/schema.py` の `ROW_POLICIES` |
+| | コメントの日記・日記とコメントのタグは、同じ人のものしか指せない(`user_id` を含む外部キー) | `db/schema.py` |
 | | RDS は公開せず、バックアップ 7 日・削除保護 | `DiaryData` |
 | 端末に残る書きかけ | 投稿・サインアウトで消し、別の人がログインして書く欄を開いたとき、前の人の分を見せずに消す。書いてから 7 日たったものも、次に開いたとき消す。サインアウトせずに離れた共用の端末では、それまで残る(ログインのクッキーと同じ) | `gui/web/lib/draft.ts` |
 | 誤りの知らせ | db やドライバの文言・関数 URL は画面に返さず、サーバーのログにだけ出す。ログには本文を出さない(SQLAlchemy は `hide_parameters`、db がはじいた誤りは種類と SQL の形だけを出す) | `gui/api/app.py`・`apiServer.ts` |
 | CI | ロールは `main` の push だけが引き受けられ、できるのは ECR への push と関数のコードの差し替えだけ。action は SHA で固定し、Dependabot が上げる | `DiaryCi`・`deploy-api.yml` |
+
+## 人ごとに分ける
+
+どの行も書いた人(`user_id`。Cognito のユーザーの sub)のもので、人どうしで見せ合う仕組みは無い。管理者の画面も無い。
+分けるところは三つあり、どれか一つが漏れても、次で止まる。
+
+| 順 | 分けるところ | 止めるもの |
+| --- | --- | --- |
+| 1 | 画面のサーバーが、クッキーのトークンを確かめた人の sub だけを `x-diary-user` に入れる(`apiServer.ts`) | ほかの人を名乗る要求 |
+| 2 | 入口が `user_id` で行を絞る。ほかの人の行は、無い行と同じ 404 にする(`common_query.own_row`) | ほかの人の id を指した要求 |
+| 3 | db の行レベルセキュリティが、伝えられた人の行だけを見せ、書かせる(`ROW_POLICIES`) | 入口の絞り忘れ。誰の行を扱うかを伝え忘れたときは、どの行も見えない |
+
+- 誰の行かは、`user_session(user_id)` がトランザクションごとに設定 `diary.user_id` で伝える。接続を使い回しても、次の人の要求には残らない
+- 全員の分を扱うのは、知らせを送る側だけ(設定 `diary.all_reminders`)。見えるのは表 `reminder` だけで、日記はその人を名乗り直すまで見えない
+- 守るのはコードの誤りから。`diary_app` で任意の SQL を流せる人は設定も変えられるので、SQL を受ける口を作らない決まりは変わらず要る
+- 掛かるのは `diary_app` だけ。表の持ち主のマスターには掛からないので、マスターで繋いだ人は全員の日記を読める
+- 一人ごとの応答は `Cache-Control: no-store` で返し、途中の CDN にもブラウザにも貯めさせない(`app/api/[...path]/route.ts`)
+- AWS の管理者(マスターの秘密・スナップショットを読める人)には、使う人の日記が読める。人を招くときは、そのことを先に伝える
+
+### 使う人を足す・やめさせる
+
+足すのは [aws-deploy.md](aws-deploy.md#画面amplify) の手順 4。db の側の用意は要らない。
+
+やめさせるときは、この順にする(先に行を消すと、ログインしたままの端末からまた書ける):
+
+1. 要るなら、本人が画面の「Data」で日記とコメントを CSV に書き出す
+2. ログインを止める。止めても、配ったアクセストークンは最長 1 時間は通る
+
+   ```
+   aws cognito-idp admin-disable-user --user-pool-id <ユーザープールの ID> --username <メールアドレス>
+   aws cognito-idp admin-user-global-sign-out --user-pool-id <ユーザープールの ID> --username <メールアドレス>
+   ```
+
+3. 1 時間待ってから、行を消す。`DeleteUserRows(user_id, expected_diaries=<今の日記の数>)`(`data_access_logic/readme.md`)。戻せないので、
+   sub は `aws cognito-idp admin-get-user` で、件数は `.claude/docs/db.md` の読み取りの例で確かめてから流す。自動バックアップには最長 7 日残る
+4. `aws cognito-idp admin-delete-user` で Cognito からも消す
 
 ## 公開する前に手で整えること
 
@@ -103,3 +141,7 @@ AWS:
 3. **CDK が作る RDS のストレージが暗号化されていない。** `storageEncrypted` を足すとインスタンスの作り直しになる(削除保護で deploy が止まる)。
    スナップショットを取り、暗号化して写し、そこから建て直して付け替える。使い回す RDS は上のチェックリストで確かめる
 4. **気付く仕組みが無い。** Lambda の 4xx・5xx の増え方、Cognito のログインの失敗、CloudTrail の root の使用に、CloudWatch のアラームを付ける
+5. **同じブラウザの別のタブで人が替わると、前の人の画面のまま次の人として書ける。** ログインのクッキーはタブで共有するが、開いたままのタブは
+   人が替わったことを知らない。書いたものは、クッキーの人(次の人)の日記になる。画面が思っている人をサーバーに送り、クッキーの人と違えば断る形にする
+6. **一人ごとの量の上限が無い。** 誰か一人が、同時実行(3)・db の容量・外のモデルの料金を使い切れる。招いた人だけが使ううちは受け入れる
+7. **日記の id が全員で通しの連番。** 中身は見えないが、自分の id の飛び方から、ほかの人が書いた件数が推し量れる

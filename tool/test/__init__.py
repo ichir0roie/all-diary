@@ -37,6 +37,26 @@ def ensure_test_db() -> None:
                        "`.venv/bin/python -m tool.test.upgrade_db` で上げるか、`.venv/bin/python -m tool.test.recreate_db` で作り直す")
 
 
+def use_app_role() -> None:
+    """これから張る接続を、本番のアプリと同じ権限のロール(`diary_app`。`infra/sql/diary_app.sql`)にする。
+    手元の PostgreSQL のユーザは superuser で、行の守り(`db/schema.py` の `ROW_POLICIES`)が掛からないため。"""
+    from sqlalchemy import event, text
+
+    from db.schema import engine
+
+    with engine.begin() as conn:
+        if not conn.scalar(text("SELECT 1 FROM pg_roles WHERE rolname = 'diary_app'")):
+            conn.execute(text("CREATE ROLE diary_app NOLOGIN"))
+        conn.execute(text("GRANT USAGE ON SCHEMA public TO diary_app"))
+        conn.execute(text("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO diary_app"))
+        conn.execute(text("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO diary_app"))
+    engine.dispose()
+
+    @event.listens_for(engine, "do_connect")
+    def _as_app(_dialect, _conn_rec, _cargs, cparams):
+        cparams["options"] = "-c role=diary_app"
+
+
 def _test_db_exists() -> bool:
     from sqlalchemy import text
 

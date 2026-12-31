@@ -19,6 +19,9 @@ db の触り方(入口越し・読み取り)は `.claude/docs/db.md` を見る�
 他の人の行は、無い行と同じに扱う(`UnknownRecordError`。API では 404)。API では、画面の route handler が確かめた人を
 `x-diary-user` で渡す(`gui/api/user.py`)。
 
+入口が開くセッションは、`user_id` の人の行だけが見えるもの(`db.schema.user_session`)。`execute(s)` に自分でセッションを渡すときも、これで開く
+(ほかの開き方では、誤りにならずに 0 件が返る)。
+
 例外は、書いていない日の知らせを送る側(`infra/lambda/reminder`)だけが呼ぶ `ClaimDueReminders` と `ForgetEndpoints`。全員の知らせを扱うので、
 API でも `/internal/*` に分けて置き、送る側の合言葉だけを通す。日記の本文は返さない。
 
@@ -94,12 +97,14 @@ API でも `/internal/*` に分けて置き、送る側の合言葉だけを通�
 | 「以前の db ファイルから取り込んで」「旧環境の最新を移して」 | `legacy_db.import_legacy_db.ImportLegacyDb(user_id, sqlite_bytes, source_user_id)`。`source_user_id` の日記と、その日記へのコメントを `user_id` の人の行として足す。以前の id は `migration_id` に残す。時刻と本文が同じ日記・コメントが既にあれば足さないので、新しい db ファイルで取り込み直せば増えた分だけが入る。`{"diaries": {"added", "skipped"}, "comments": {…}}` を返す |
 | 「日記を CSV に書き出して」 | `csv_file.export_diary_csv.ExportDiaryCsv(user_id)`。`ImportDiaryCsv` で取り込み直せる形(`id,text,time,written_at`。まだ届いていない日記も、封をしたまま書き出す)。`{"text", "rows"}` を返す |
 | 「コメントを CSV に書き出して」 | `csv_file.export_comment_csv.ExportCommentCsv(user_id)`。`diary_id` は日記の id(`ExportDiaryCsv` の `id`) |
+| 「この人の日記を全部消して」(使うのをやめた人) | `user.delete_user_rows.DeleteUserRows(user_id, expected_diaries=…)`。日記・コメント・タグ・知らせを残らず消す。戻せないので、消す人と件数をユーザに確かめてから呼ぶ。`expected_diaries` が今の日記の数(まだ届いていない日記も数える)と違えば何も消さない。先にログインを止める(`.docs/security.md` の「使う人を足す・やめさせる」) |
 
 ## 入口の作り方
 
 - 置き場所は `data_access_logic/<領域>/<動詞_対象>.py`。クラス名は動詞と対象(`CommitDiary`)
 - 読むだけなら `entrypoint.SessionEntrypoint`、書くなら `entrypoint.CommitEntrypoint` を継ぎ、`execute(s)` を書く。
-  `CommitEntrypoint` の `execute` は入口のトランザクションの中で走るので、中で commit しない
+  `CommitEntrypoint` の `execute` は入口のトランザクションの中で走るので、中で commit しない。
+  `__init__` は `user_id` を最初の引数で受けて `self.user_id` に入れる(基底がこれでセッションを開く)
 - 引数の型・レスポンスのモデル・リレーションの読み方は `.claude/docs/data-access.md`
 - API から呼ぶなら `gui/api/app.py` にエンドポイントを足し、`.venv/bin/python -m gui.api.dump_openapi` と
   `(cd gui/web && npm run types)` で画面の型を作り直す

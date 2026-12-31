@@ -17,7 +17,7 @@ from data_access_logic.reminder.forget_endpoints import ForgetEndpoints
 from data_access_logic.reminder.form import ReminderForm
 from data_access_logic.reminder.list_reminders import ListReminders
 from data_access_logic.reminder.set_reminder import SetReminder
-from db.schema import Diary, Reminder, get_env_session
+from db.schema import Diary, Reminder, user_session
 
 TODAY = datetime.now(JST).date()
 P256DH = base64.urlsafe_b64encode(b"\x04" + b"k" * 64).rstrip(b"=").decode()
@@ -79,7 +79,7 @@ def test_delete_reminder(shown, book, at):
 
 
 def test_claim_once_a_day_after_the_time(shown, book, at):
-    with get_env_session() as s, s.begin():
+    with user_session(book.user_id) as s, s.begin():
         s.add_all([Diary(user_id=book.user_id, time=datetime.combine(TODAY - timedelta(days=ago), time(21, 0), JST), text="日記")
                    for ago in (1, 2)])
     at(12)
@@ -96,7 +96,7 @@ def test_claim_once_a_day_after_the_time(shown, book, at):
 
 def test_claimed_again_the_next_day(shown, book, at):
     reminder = form()
-    with get_env_session() as s, s.begin():
+    with user_session(book.user_id) as s, s.begin():
         s.add(Reminder(user_id=book.user_id, done_on=TODAY - timedelta(days=1), **reminder.model_dump()))
 
     at(21)
