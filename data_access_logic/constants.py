@@ -10,6 +10,6 @@ JST = timezone(timedelta(hours=9), "JST")
 # 以前の db から書き出した CSV の時刻の書式(日本時間、時差無し)。書き出しも同じ書式にして、取り込み直せるようにする
 CSV_TIME_FORMAT = "%Y-%m-%d %H:%M:%S.%f"
 
-# 日記の埋め込みを作るモデル(Amazon Bedrock のモデル ID)。作るのは画面のサーバー(gui/web/lib/embedding.ts)で、
-# 権限は infra/lib/config.ts の embedding.modelId に付くので、替えるときは三か所をそろえる(古いモデルの行は作り直される)
-EMBEDDING_MODEL = "cohere.embed-v4:0"
+# 日記の埋め込みの作り方。Amazon Bedrock のモデル ID と、埋め込む文章の整え方の番号。作るのは画面のサーバー(gui/web/lib/embedding.ts)で、
+# 権限は infra/lib/config.ts の embedding.modelId に付くので、替えるときは三か所をそろえる(前の作り方の行は作り直される)
+EMBEDDING_MODEL = "cohere.embed-v4:0/2"

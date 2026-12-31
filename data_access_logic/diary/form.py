@@ -45,6 +45,8 @@ class FutureDiaryCreateForm(Form):
 class VectorSearchForm(Form):
     model: str
     embedding: Vector
+    # 埋め込んだ文章の文字数。短い文章どうしは、中身が違っても近く出るので、長さで比べ方を変える
+    letters: int = Field(ge=1)
     limit: int = Field(default=20, ge=1, le=100)
 
 

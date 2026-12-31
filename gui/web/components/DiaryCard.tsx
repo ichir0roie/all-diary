@@ -40,7 +40,7 @@ type Props = {
   onDeleted: (diaryId: number) => void;
   // 長い日記を決まった高さで切り、ボタンで開く
   clamp?: boolean;
-  // メニューの「Similar diaries」を並べている側で受ける。無ければ似た日記の画面へ移る
+  // メニューの「Similar diaries」を並べている側で受ける。無ければ初期画面の表に出す
   onSimilar?: (diary: DiaryRecord) => void;
 };
 
@@ -63,7 +63,7 @@ export default function DiaryCard({ diary: initial, words = [], onDeleted, clamp
 
   const diaryItems: MenuItem[] = [
     { label: T.diary.comment, onSelect: () => setDialog({ kind: "comment" }) },
-    { label: T.diary.similar, onSelect: () => (onSimilar ? onSimilar(diary) : router.push(`/similar?${new URLSearchParams({ diary: String(diary.id) })}`)) },
+    { label: T.diary.similar, onSelect: () => (onSimilar ? onSimilar(diary) : router.push(`/?${new URLSearchParams({ similar: String(diary.id) })}`)) },
     { label: T.tag.menu, onSelect: () => setDialog({ kind: "tagDiary" }) },
     { label: T.diary.edit, onSelect: () => setDialog({ kind: "editDiary" }) },
     { label: T.diary.delete, onSelect: () => setDialog({ kind: "deleteDiary" }), danger: true },

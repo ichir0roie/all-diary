@@ -1,4 +1,6 @@
 :root {
+  /* スクロールバーなど、ブラウザが描く部品も明暗に合わせる */
+  color-scheme: light dark;
   --bg: #f6f5f1;
   --panel: #ffffff;
   --ink: #1f1f1d;
@@ -9,7 +11,7 @@
   --danger: #a33a2a;
   --chip: #ecebe6;
   --font: "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", system-ui, sans-serif;
-  /* 昔の自分の文章(添えた似た日記・書いたあとに浮かぶ日記)。今の文章・画面の文字と声を分ける */
+  /* 昔の自分の文章(添えた似た日記)。今の文章・画面の文字と声を分ける */
   --font-voice: "Hiragino Mincho ProN", "Noto Serif JP", "Noto Serif CJK JP", "Yu Mincho", serif;
 }
 
@@ -84,27 +86,52 @@ table.list th { color: var(--muted); font-weight: 600; white-space: nowrap; }
 table.list tbody tr { cursor: pointer; }
 table.list code { font-size: 0.8rem; overflow-wrap: anywhere; }
 
-/* 初期画面(app/page.tsx)。左に三年の表と書く欄、右に続けて書いた日数・似た日記・タグ。狭い画面では右の欄を下に置く */
-.home { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 1rem; align-items: start; }
-.home-side { position: sticky; top: 10px; max-height: calc(100dvh - 20px); overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem; }
-.home .open-board { margin-left: auto; font-size: 0.9rem; }
-.nearby { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; align-items: start; }
-.nearby.stale { opacity: 0.5; }
-.nearby-year h2 { color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); padding-bottom: 0.2rem; font-variant-numeric: tabular-nums; }
-.nearby-year .diary-card { padding: 0.45rem 0.7rem; margin-bottom: 0.45rem; }
-.nearby-year .same-day .diary-card { border-left: 3px solid var(--accent); }
+/* 日記の表(components/DiaryTable.tsx)。左から新しい年の列、列の中は日付の順。年が多ければ横にも送る */
+.diary-table { display: grid; grid-template-columns: repeat(var(--years), minmax(17rem, 1fr)); gap: 0.75rem; align-items: start; max-width: calc(var(--years) * 34rem); }
+.diary-table.stale { opacity: 0.5; }
+.diary-table h2 { position: sticky; top: 0; z-index: 1; padding: 0.1rem 0 0.2rem; background: var(--bg); color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.diary-table .diary-card { padding: 0.45rem 0.7rem; margin-bottom: 0.45rem; }
+.diary-table .marked .diary-card { border-left: 3px solid var(--accent); }
+.diary-table .empty, .home-table > .empty, .side-panel .empty { color: var(--muted); font-size: 0.9rem; }
+/* 左端の今から過去へ、年の見出しの線が伸び、線の届いた年から日記の焦点が合う */
+.diary-table.reveal h2::after { content: ""; position: absolute; left: 0; right: -0.75rem; bottom: -1px; height: 1px; background: var(--accent); transform-origin: left; animation: thread-across 0.3s linear calc(var(--order) * 0.3s) backwards; }
+.diary-table.reveal section:last-child h2::after { right: 0; }
+.diary-table.reveal .item { animation: come-into-focus 0.8s ease-out calc(0.1s + var(--order) * 0.3s) backwards; }
+@keyframes thread-across { from { transform: scaleX(0); } }
+@keyframes come-into-focus { from { opacity: 0; filter: blur(9px); } }
+@media (prefers-reduced-motion: reduce) {
+  .diary-table.reveal h2::after, .diary-table.reveal .item, .looking-back::before { animation: none; }
+}
 /* カードに添えた似た日記。カードの下から昔へ伸びる鉤で、どの日記に似ているかをつなぐ */
-.nearby-year .diary-card:has(+ .similar-note) { margin-bottom: 0; }
+.diary-table .diary-card:has(+ .similar-note) { margin-bottom: 0; }
 .similar-note { position: relative; display: flex; gap: 0.5rem; align-items: baseline; width: 100%; margin-bottom: 0.55rem; padding: 0.15rem 0.4rem 0.15rem 1.7rem; border: none; background: transparent; text-align: left; font-size: 0.82rem; line-height: 1.5; }
 .similar-note::before { content: ""; position: absolute; left: 0.8rem; top: 0; width: 0.6rem; height: 0.85rem; border: solid color-mix(in srgb, var(--accent) 60%, var(--line)); border-width: 0 0 1px 1px; border-bottom-left-radius: 5px; }
 .similar-note .date { flex: none; color: var(--muted); font-size: 0.76rem; font-variant-numeric: tabular-nums; }
 .similar-note .voice { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--font-voice); }
 .similar-note:hover .date, .similar-note:hover .voice { color: var(--accent); }
-.nearby-year .empty, .side-panel .empty { color: var(--muted); font-size: 0.9rem; }
 .clamp { max-height: 4.8em; overflow: hidden; }
 .clamp.open { max-height: none; }
 .clamp.long { mask-image: linear-gradient(to bottom, #000 65%, transparent); }
 button.clamp-toggle { display: block; font-size: 0.78rem; line-height: 1.4; }
+
+/* 初期画面(app/page.tsx)。左に日記の表と書く欄、右に続けて書いた日数・似た日記・タグ。画面の高さに収め、スクロールするのは表の中だけ
+   (右の欄は、画面が低くて入りきらないときだけ中で送る)。main の親はログインの有無で body か Amplify の div になる */
+:has(> main .home) { height: 100dvh; display: flex; flex-direction: column; }
+main:has(.home) { flex: 1; min-height: 0; }
+.home { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) 20rem; gap: 1rem; height: 100%; }
+.home-main { min-height: 0; display: flex; flex-direction: column; }
+.home-table { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.home-side { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem; }
+.home-side > * { flex: none; }
+.home-head { display: flex; align-items: baseline; gap: 0.75rem; margin-bottom: 0.4rem; }
+.home-head h1 { flex: none; margin: 0; font-size: 1.05rem; }
+.home-head .source { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 0.9rem; }
+.home-head .link { flex: none; margin-left: auto; background: transparent; font-size: 0.9rem; }
+.home .diary-input { position: relative; padding-bottom: 0; }
+/* 書いたあと、似た日記を探しているあいだ、書く欄の上に糸を走らせる */
+.looking-back { flex: none; height: 2px; overflow: hidden; }
+.looking-back::before { content: ""; display: block; height: 100%; background: linear-gradient(to right, transparent, var(--accent), transparent); animation: looking 1.4s ease-in-out infinite; }
+@keyframes looking { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 
 .side-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 0.7rem 0.8rem; }
 .side-panel h2 { color: var(--muted); font-size: 0.9rem; }
@@ -114,24 +141,24 @@ button.clamp-toggle { display: block; font-size: 0.78rem; line-height: 1.4; }
 .habit-stats dt { color: var(--muted); font-size: 0.75rem; }
 .habit-stats dd { margin: 0; font-variant-numeric: tabular-nums; }
 .recent-days { display: grid; grid-template-rows: repeat(7, var(--cell)); grid-auto-flow: column; grid-auto-columns: var(--cell); gap: 2px; }
-.similar-source { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.85rem; }
-.similar-results { list-style: none; margin: 0; padding: 0; max-height: 18rem; overflow-y: auto; }
-.similar-results button { width: 100%; padding: 0.35rem 0.2rem; border: none; border-top: 1px solid var(--line); border-radius: 0; background: transparent; text-align: left; }
-.similar-results button:hover { background: var(--chip); }
-.similar-results .meta { display: block; color: var(--muted); font-size: 0.78rem; }
-.similar-results .snippet { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 0.88rem; line-height: 1.45; overflow-wrap: anywhere; }
 .tag-links { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .tag-links .tag-chip { margin-left: 0; font-size: 0.8rem; }
+/* 横に並べられない幅では、画面ごとスクロールする。探した結果が下に隠れないよう、似た日記の欄は表の上に出す */
 @media (max-width: 1000px) {
-  .home { grid-template-columns: minmax(0, 1fr); }
-  .home-side { position: static; max-height: none; }
+  :has(> main .home) { height: auto; display: block; }
+  .home { display: flex; flex-direction: column; height: auto; }
+  .home-main { min-height: 0; }
+  .home-table { flex: none; overflow: visible; }
+  .home-side { display: contents; }
+  .similar-panel { order: -1; padding: 0; border: none; background: transparent; }
+  .similar-panel h2 { display: none; }
+  .home .diary-input { position: sticky; padding-bottom: 0.6rem; }
+  .diary-table { overflow-x: auto; }
 }
 /* スマホでは年の列を横に並べたまま、指で送って一列ずつ読む */
 @media (max-width: 640px) {
-  .nearby { grid-template-columns: repeat(3, 88%); overflow-x: auto; scroll-snap-type: x mandatory; }
-  .nearby-year { scroll-snap-align: start; }
-  .home .toolbar { gap: 0.35rem; }
-  .home .toolbar button { padding: 0.3rem 0.55rem; font-size: 0.85rem; }
+  .diary-table { grid-template-columns: repeat(var(--years), 88%); scroll-snap-type: x mandatory; }
+  .diary-table section { scroll-snap-align: start; }
 }
 
 /* 盤の狭い画面と /week。年ごとの週を横に並べ、狭い画面(スマホ)では今年の一列だけを出す */
@@ -175,47 +202,6 @@ main:has(.diary-board-page), .diary-board-page { flex: 1; min-height: 0; display
 @media (max-width: 640px) {
   .diary-input textarea { flex-basis: 100%; }
   .diary-input button:first-of-type { margin-left: auto; }
-}
-
-/* 書いた直後に、似た昔の日記を書く欄の上へ浮かべる(components/DaysLikeThis.tsx)。
-   左端の今から過去へ糸が伸び、糸の届いた順に昔の日記の焦点が合う。画面の中で濃い地はここだけにする */
-.days-like-this { --night: #14302a; --thread: #8fc7ab; --paper: #f1f4ec; --dim: #a9c3b6;
-  position: absolute; inset: auto 0 100%; z-index: 20; padding: 0.9rem 1.2rem 1.2rem; max-height: 70dvh; overflow-y: auto;
-  background: var(--night); color: var(--paper); border-radius: 10px; box-shadow: 0 -10px 40px rgb(0 0 0 / 0.28); animation: days-open 0.35s ease-out; }
-.days-like-this header { display: flex; justify-content: space-between; align-items: center; }
-.days-like-this h2 { margin: 0; font-size: 0.9rem; font-weight: 400; color: var(--dim); }
-.days-like-this header button { padding: 0 0.5rem; border: none; background: transparent; color: var(--dim); font-size: 1.2rem; line-height: 1.4; }
-.days-like-this header button:hover { color: var(--paper); }
-.days-like-this ol { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.6rem; list-style: none; margin: 0.6rem 0 0; padding: 0; }
-.days-like-this ol::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: linear-gradient(to right, var(--thread) 70%, transparent); transform-origin: left; animation: thread-across 1.5s cubic-bezier(0.3, 0, 0.3, 1) 0.2s backwards; }
-.days-like-this li { position: relative; padding-top: 1.1rem; }
-.days-like-this li::before { content: ""; position: absolute; left: 0; top: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--thread); animation: knot 0.4s ease-out calc(0.25s + var(--order) * 0.42s) backwards; }
-.days-like-this li button { display: block; width: 100%; padding: 0; border: none; background: transparent; text-align: left; animation: come-into-focus 0.9s ease-out calc(0.35s + var(--order) * 0.42s) backwards; }
-.days-like-this .ago { display: block; font-family: var(--font-voice); font-size: 1.5rem; line-height: 1.3; }
-.days-like-this .date { display: block; color: var(--dim); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
-.days-like-this .voice { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin-top: 0.4rem; font-family: var(--font-voice); font-size: 0.98rem; line-height: 1.8; white-space: pre-line; overflow-wrap: anywhere; }
-.days-like-this li button:hover .ago { color: var(--thread); }
-.days-like-this button:focus-visible { outline: 2px solid var(--thread); outline-offset: 4px; border-radius: 4px; }
-/* 探しているあいだは、伸びかけの糸だけを書く欄の上端に走らせる */
-.looking-back { position: absolute; inset: 0 0 auto; height: 2px; overflow: hidden; }
-.looking-back::before { content: ""; position: absolute; inset: 0; background: linear-gradient(to right, transparent, var(--accent), transparent); animation: looking 1.4s ease-in-out infinite; }
-@keyframes days-open { from { opacity: 0; } }
-@keyframes thread-across { from { transform: scaleX(0); } }
-@keyframes knot { from { transform: scale(0); } }
-@keyframes come-into-focus { from { opacity: 0; filter: blur(9px); } }
-@keyframes looking { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
-/* 狭い画面では糸を縦に下ろす */
-@media (max-width: 640px) {
-  .days-like-this ol { grid-template-columns: minmax(0, 1fr); gap: 1.1rem; }
-  .days-like-this ol::before { left: 4px; right: auto; top: 0.8rem; bottom: 0; width: 1px; height: auto; background: linear-gradient(to bottom, var(--thread) 70%, transparent); transform-origin: top; animation-name: thread-down; }
-  .days-like-this li { padding: 0 0 0 1.5rem; }
-  .days-like-this li::before { top: 0.65rem; }
-  .days-like-this .ago { font-size: 1.25rem; }
-  .days-like-this .voice { -webkit-line-clamp: 3; }
-}
-@keyframes thread-down { from { transform: scaleY(0); } }
-@media (prefers-reduced-motion: reduce) {
-  .days-like-this, .days-like-this *, .days-like-this *::before, .looking-back::before { animation: none; }
 }
 
 /* モーダル(components/Modal.tsx) */
@@ -293,13 +279,10 @@ main:has(.diary-board-page), .diary-board-page { flex: 1; min-height: 0; display
 .habit-days a.written { background: var(--accent); color: var(--accent-ink); }
 .habit-days a.today { outline: 2px solid var(--muted); outline-offset: 1px; }
 
-/* 似た日記(app/similar)。元の日記を上に置き、その下に似ている順に並べる */
-.similar-page { max-width: 46rem; }
+/* 文章で似た日記を探す(app/similar) */
+.similar-page .search, .similar-page .hint { max-width: 46rem; }
 .similar-page .search textarea { min-height: 4.5rem; }
-.similar-page h2 { display: flex; align-items: baseline; gap: 0.6rem; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); padding-bottom: 0.2rem; margin-top: 1rem; }
-.similar-page h2 .back { margin-left: auto; font-weight: 400; font-size: 0.85rem; }
-.similar-page .empty { color: var(--muted); font-size: 0.9rem; }
-.similar-item .meta { display: flex; justify-content: flex-end; font-size: 0.8rem; margin-bottom: 0.2rem; }
+.similar-page > .empty { color: var(--muted); font-size: 0.9rem; }
 
 /* 言葉で探す(app/search)。当てはまった言葉に印を付ける */
 .search-page { max-width: 46rem; }

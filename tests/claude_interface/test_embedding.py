@@ -91,7 +91,7 @@ def test_other_model_is_refused(book):
     with pytest.raises(ValueError):
         StoreEmbeddings(book.user_id, EmbeddingsForm(model="other", embeddings=[])).run()
     with pytest.raises(ValueError):
-        SearchDiariesByVector(book.user_id, VectorSearchForm(model="other", embedding=vector(1))).run()
+        SearchDiariesByVector(book.user_id, VectorSearchForm(model="other", embedding=vector(1), letters=5)).run()
 
 
 def test_list_similar_diaries(shown, book):
@@ -125,7 +125,8 @@ def test_search_by_vector(shown, book):
     first, second, third = book.diary_ids
     store(book.user_id, {first: vector(1), second: vector(1, 1), third: vector(0, 0, 1)})
 
-    result = shown(SearchDiariesByVector(book.user_id, VectorSearchForm(model=EMBEDDING_MODEL, embedding=vector(0.9, 0.1))))
+    result = shown(SearchDiariesByVector(book.user_id, VectorSearchForm(
+        model=EMBEDDING_MODEL, embedding=vector(0.9, 0.1), letters=5)))
 
     assert [diary["diary"]["id"] for diary in result] == [first, second]
 
@@ -138,6 +139,23 @@ def test_common_direction_is_ignored(shown, book):
     result = shown(ListSimilarDiaries(book.user_id, ids[0]))
 
     assert [diary["diary"]["id"] for diary in result] == [ids[1]]
+
+
+def test_shortness_is_ignored(shown, book):
+    # 先頭の成分が短さ、次が長さ、残りが話題。ひとつの平均を引くだけでは、話題より短さの同じ日記が近い
+    ids = add_diaries(book.user_id, [datetime(2022, 1 + number // 25, 1 + number % 25, tzinfo=JST) for number in range(48)])
+    with get_env_session() as s, s.begin():
+        for diary in s.query(Diary).filter(Diary.id.in_(ids[24:])):
+            diary.text = "十二文字より長い、ふつうの日記"
+    topics = [[float(number % 24 == topic) for topic in range(24)] for number in range(48)]
+    store(book.user_id, {id_: vector(*((3, 0) if number < 24 else (0, 3)), *topics[number]) for number, id_ in enumerate(ids)})
+
+    similar = shown(ListSimilarDiaries(book.user_id, ids[0]))
+    found = shown(SearchDiariesByVector(book.user_id, VectorSearchForm(
+        model=EMBEDDING_MODEL, embedding=vector(3, 0, *topics[0]), letters=2)))
+
+    assert [diary["diary"]["id"] for diary in similar] == [ids[24]]
+    assert {diary["diary"]["id"] for diary in found} == {ids[0], ids[24]}
 
 
 def test_identical_embeddings(shown, book):

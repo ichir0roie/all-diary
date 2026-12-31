@@ -238,8 +238,8 @@ def test_embeddings(client, book):
     similar = client.get(f"/api/diaries/{book.diary_ids[0]}/similar", headers=user)
     limited = client.get(f"/api/diaries/{book.diary_ids[0]}/similar", params={"limit": 0}, headers=user)
     other = client.get(f"/api/diaries/{book.other_diary_id}/similar", headers=user)
-    found = client.post("/api/embeddings/search", json={"model": EMBEDDING_MODEL, "embedding": far}, headers=user)
-    other_model = client.post("/api/embeddings/search", json={"model": "other", "embedding": far}, headers=user)
+    found = client.post("/api/embeddings/search", json={"model": EMBEDDING_MODEL, "embedding": far, "letters": 5}, headers=user)
+    other_model = client.post("/api/embeddings/search", json={"model": "other", "embedding": far, "letters": 5}, headers=user)
 
     assert (stale["total"], stored.json()) == (3, {"stored": 3})
     assert client.post("/api/embeddings/stale", headers=user).json() == {"total": 0, "diaries": []}

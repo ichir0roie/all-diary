@@ -1,19 +1,21 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
-import DayInput from "@/components/DayInput";
+import { Suspense, useEffect, useRef, useState } from "react";
 import DiaryInput from "@/components/DiaryInput";
 import HabitPanel from "@/components/HabitPanel";
 import NearbyTable from "@/components/NearbyTable";
 import SimilarPanel from "@/components/SimilarPanel";
+import { findSimilar, SimilarToDiary, SimilarToPosted, SimilarToText } from "@/components/SimilarTable";
 import TagPanel from "@/components/TagPanel";
-import { countDiariesByDay, readHabit, refreshEmbeddings, type DayCount, type DiaryRecord, type Habit } from "@/lib/api";
-import { addDays, addYears, parseDayText, today } from "@/lib/date";
+import {
+  countDiariesByDay, readDiary, readHabit, refreshEmbeddings, type DayCount, type DiaryRecord, type Habit, type SimilarDiary,
+} from "@/lib/api";
+import { dateOnly, parseDayText, today } from "@/lib/date";
 import { T } from "@/lib/text";
 
-/** 初期画面。今日(`/?day=YYYY-MM-DD` ならその日)に近い三年分の日記の表と書く欄、横に続けて書いた日数・似た日記・タグを一画面にまとめる */
+/** 初期画面。中央に日記の表と書く欄、横に続けて書いた日数・似た日記を探す欄・タグを一画面にまとめる。
+ * 表には、今日(`/?day=YYYY-MM-DD` ならその日)に近い三年分の日記か、似た日記(`/?similar=ID` ならその日記に、横の欄に打てばその文章に、投稿したあとは投稿した日記に)を出す */
 export default function Page() {
   return (
     // useSearchParams は Suspense の中で読む(next build が、読む前の形を書き出せるように)
@@ -23,12 +25,24 @@ export default function Page() {
   );
 }
 
+type Posted = { diary: DiaryRecord; similar: SimilarDiary[] };
+
+const idOf = (param: string | null) => (param && /^\d+$/.test(param) ? Number(param) : null);
+
 function Home() {
   const router = useRouter();
+  const params = useSearchParams();
   const now = today();
-  const day = parseDayText(useSearchParams().get("day") ?? "") || now;
+  const day = parseDayText(params.get("day") ?? "") || now;
+  const similarId = idOf(params.get("similar"));
+  const postedId = idOf(params.get("posted"));
+  const [text, setText] = useState("");
   const [reload, setReload] = useState(0);
-  const [source, setSource] = useState<DiaryRecord | null>(null);
+  // 投稿した日記と、似た日記。投稿した直後だけのものなので、画面を開き直したら出さない
+  const [lastPosted, setLastPosted] = useState<Posted | null>(null);
+  const [lookingBack, setLookingBack] = useState(false);
+  // 投稿のあと、探しているあいだに別の表を開いたら、結果で上書きしない
+  const search = useRef(0);
   const [written, setWritten] = useState<{ habit: Habit; counts: DayCount[] } | null>(null);
   const [writtenError, setWrittenError] = useState<string | null>(null);
 
@@ -55,36 +69,112 @@ function Home() {
     };
   }, []);
 
-  // 出している日はアドレスにだけ持つ(他の画面から戻ったときに同じ日を出せる)
-  const show = (next: string) => router.replace(next === today() ? "/" : `/?${new URLSearchParams({ day: next })}`, { scroll: false });
+  // 開き直したら今日の表に戻す
+  const reopened = postedId !== null && lastPosted === null;
+  useEffect(() => {
+    if (reopened) router.replace("/", { scroll: false });
+  }, [reopened, router]);
+
+  const cancelSearch = () => {
+    search.current += 1;
+    setLookingBack(false);
+  };
+  // 何を出しているかはアドレスにだけ持つ(戻るボタンや他の画面から、同じ表へ戻れる)。打った文章だけは、アクセスログに残さないよう載せない
+  const open = (query: Record<string, string>) => {
+    cancelSearch();
+    setText("");
+    router.push(Object.keys(query).length ? `/?${new URLSearchParams(query)}` : "/", { scroll: false });
+  };
+  const show = (next: string) => open(next === today() ? {} : { day: next });
+  const showSimilar = (diary: DiaryRecord) => open({ similar: String(diary.id) });
   const refresh = () => setReload((count) => count + 1);
+
+  const onPosted = async (diary: DiaryRecord) => {
+    show(today());
+    refresh();
+    const mine = search.current;
+    setLookingBack(true);
+    // 似た日記が無い・探せないときは、書いた日記の入った今日の表のままにする
+    const similar = await findSimilar(diary.id).catch(() => []);
+    if (mine !== search.current) return;
+    if (similar.length > 0) {
+      setLastPosted({ diary, similar });
+      open({ posted: String(diary.id) });
+    } else setLookingBack(false);
+  };
+
+  const searching = text.trim().length >= 2;
+  const posted = lastPosted?.diary.id === postedId ? lastPosted : null;
 
   return (
     <div className="home">
       <div className="home-main">
-        <div className="toolbar">
-          <button type="button" onClick={() => show(addYears(day, -1))}>{T.diary.yearEarlier}</button>
-          <button type="button" onClick={() => show(addDays(day, -7))}>{T.diary.weekEarlier}</button>
-          <DayInput value={day} onChange={(next) => next && show(next)} />
-          <button type="button" onClick={() => show(addDays(day, 7))}>{T.diary.weekLater}</button>
-          <button type="button" onClick={() => show(addYears(day, 1))}>{T.diary.yearLater}</button>
-          <button type="button" className="ghost" disabled={day === now} onClick={() => show(today())}>{T.diary.today}</button>
-          <Link className="open-board" href={`/board?${new URLSearchParams({ day })}`}>{T.diary.openBoard}</Link>
+        {(searching || posted || similarId !== null || day !== now) && (
+          <div className="home-head">
+            {searching ? (
+              <h1>{T.similar.toText}</h1>
+            ) : posted ? (
+              <Source diary={posted.diary} />
+            ) : (
+              similarId !== null && <SourceOf key={similarId} diaryId={similarId} />
+            )}
+            <button type="button" className="link" onClick={() => show(now)}>{T.diary.backToToday}</button>
+          </div>
+        )}
+        {/* 出すものが変わったら、スクロールの位置ごと作り直す */}
+        <div key={searching ? "text" : posted ? `posted-${posted.diary.id}` : similarId ?? day} className="home-table">
+          {searching ? (
+            <SimilarToText text={text} onSimilar={showSimilar} />
+          ) : posted ? (
+            <SimilarToPosted posted={posted.diary} similar={posted.similar} onSimilar={showSimilar} />
+          ) : similarId !== null ? (
+            <SimilarToDiary diaryId={similarId} onSimilar={showSimilar} />
+          ) : (
+            <NearbyTable day={day} reload={reload} onSimilar={showSimilar} onPick={show} onDeleted={refresh} />
+          )}
         </div>
-        <NearbyTable day={day} reload={reload} onSimilar={setSource} onPick={show} onDeleted={refresh} />
-        <DiaryInput
-          onPosted={() => {
-            show(today());
-            refresh();
-          }}
-        />
+        {lookingBack && <div className="looking-back" role="status" aria-label={T.similar.lookingBack} />}
+        <DiaryInput onPosted={onPosted} />
       </div>
       <aside className="home-side">
         {writtenError && <div className="status error">{T.cannotReachApi(writtenError)}</div>}
         {written && <HabitPanel {...written} onPick={show} />}
-        <SimilarPanel source={source} onClearSource={() => setSource(null)} onPick={show} />
+        <SimilarPanel
+          text={text}
+          onChange={(next) => {
+            cancelSearch();
+            setText(next);
+            // 前に開いていた表をアドレスに残すと、文章を消したときや開き直したときに、その表へ戻ってしまう
+            if (params.size > 0) router.replace("/", { scroll: false });
+          }}
+        />
         <TagPanel reload={reload} />
       </aside>
     </div>
   );
 }
+
+function SourceOf({ diaryId }: { diaryId: number }) {
+  const [diary, setDiary] = useState<DiaryRecord | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    // 読めない理由は、同じ日記から探す表の方に出る
+    readDiary(diaryId)
+      .then((read) => current && setDiary(read))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [diaryId]);
+
+  return diary ? <Source diary={diary} /> : <h1>{T.similar.title}</h1>;
+}
+
+/** 似た日記の表の上に、元の日記を示す */
+const Source = ({ diary }: { diary: DiaryRecord }) => (
+  <>
+    <h1>{T.similar.sourceOf(dateOnly(diary.time))}</h1>
+    <span className="source" title={diary.text}>{diary.text}</span>
+  </>
+);

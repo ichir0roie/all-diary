@@ -3323,6 +3323,11 @@
             "minItems": 1024,
             "title": "Embedding"
           },
+          "letters": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Letters"
+          },
           "limit": {
             "type": "integer",
             "maximum": 100.0,
@@ -3335,7 +3340,8 @@
         "type": "object",
         "required": [
           "model",
-          "embedding"
+          "embedding",
+          "letters"
         ],
         "title": "VectorSearchForm"
       }

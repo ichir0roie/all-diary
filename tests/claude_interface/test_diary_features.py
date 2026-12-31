@@ -219,6 +219,15 @@ def test_list_nearby_diaries(shown, book):
     assert [comment["id"] for comment in years[1]["diaries"][1]["diary"]["comments"]] == [book.comment_id]
 
 
+def test_list_nearby_diaries_keeps_the_newest_of_the_day(shown, book):
+    add_diaries(book.user_id, *((datetime(2025, 7, 2, hour, tzinfo=JST), f"{hour} 時") for hour in (0, 12, 18, 23)))
+    add_diaries(book.user_id, (datetime(2025, 7, 3, 0, tzinfo=JST), "翌日"))
+
+    years = shown(ListNearbyDiaries(book.user_id, date(2025, 7, 2), years=1, per_year=3))
+
+    assert [near["diary"]["text"] for near in years[0]["diaries"]] == ["12 時", "18 時", "23 時"]
+
+
 def test_list_nearby_diaries_does_not_show_sealed(shown, book):
     now = datetime.now(JST)
     add_diaries(book.user_id, (now + timedelta(days=1), "まだ届いていない"), written_at=now)

@@ -5,22 +5,27 @@ import { Sha256 } from "@aws-crypto/sha256-js";
 import { defaultProvider } from "@aws-sdk/credential-provider-node";
 import { SignatureV4 } from "@smithy/signature-v4";
 
-// data_access_logic/constants.py の EMBEDDING_MODEL、infra/lib/config.ts の embedding.modelId と同じ
-export const EMBEDDING_MODEL = "cohere.embed-v4:0";
+// infra/lib/config.ts の embedding.modelId と同じ
+const MODEL_ID = "cohere.embed-v4:0";
+// data_access_logic/constants.py の EMBEDDING_MODEL と同じ。モデルか下の CONTEXT を変えたら、両方の末尾の番号を上げる
+// (前の作り方のベクトルとは比べられないので、古い分が作り直される)
+export const EMBEDDING_MODEL = `${MODEL_ID}/2`;
+// 埋め込む文章の前に置く。「会社」のような一語だけだと、中身よりも短さの似た文章に近くなる
+const CONTEXT = "今日の日記。";
 // db/schema.py の EMBEDDING_DIMENSIONS
 const DIMENSIONS = 1024;
 const MAX_LETTERS = 8000;
 const region = process.env.AWS_REGION ?? "ap-northeast-1";
 const signer = new SignatureV4({ service: "bedrock", region, credentials: defaultProvider(), sha256: Sha256 });
 
-/** `texts`(96 件まで)のベクトル。`kind` は、探す側の文章なら "search_query"、探される日記なら "search_document" */
-export async function embed(texts: string[], kind: "search_query" | "search_document"): Promise<number[][]> {
+/** `texts`(96 件まで)のベクトル。探す側の文章も、日記と同じ作り方で作る(日記から日記を探すのと同じ比べ方で済む) */
+export async function embed(texts: string[]): Promise<number[][]> {
   const hostname = `bedrock-runtime.${region}.amazonaws.com`;
   // 署名は符号化した path で計算されるので、送る URL も同じ形にする
-  const path = `/model/${encodeURIComponent(EMBEDDING_MODEL)}/invoke`;
+  const path = `/model/${encodeURIComponent(MODEL_ID)}/invoke`;
   const body = JSON.stringify({
-    texts: texts.map((text) => text.slice(0, MAX_LETTERS)),
-    input_type: kind,
+    texts: texts.map((text) => CONTEXT + text.slice(0, MAX_LETTERS)),
+    input_type: "search_document",
     output_dimension: DIMENSIONS,
     embedding_types: ["float"],
   });

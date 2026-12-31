@@ -22,7 +22,7 @@ WITHIN = timedelta(days=182)
 
 class ListNearbyDiaries(SessionEntrypoint):
     """`day` と同じ月日に近い日記を、`day` の年から `years` 年分、年ごとに `per_year` 件ずつ、新しい年から並べる。年の中は時刻の順。
-    前後どちらでも、その日の正午に近いものから取る。日記の無い日は飛ばして次に近い日記を取るが、前後半年より遠くへは探しに行かない。
+    前後どちらでも、日の近いものから取り、同じ日のうちでは新しいものから取る(一日に何件書いても、書いたばかりの日記が落ちない)。日記の無い日は飛ばして次に近い日記を取るが、前後半年より遠くへは探しに行かない。
     日記には、いちばん似た日記を一件ずつ添える(ここに並ぶ日記どうしは添えない)。"""
 
     def __init__(self, user_id: str, day: date, years: int = 3, per_year: int = 6):
@@ -42,11 +42,12 @@ class ListNearbyDiaries(SessionEntrypoint):
         results = [NearbyYear(day=same_day_in(self.day.year - ago, self.day), diaries=[]) for ago in range(self.years)]
         nearest = []
         for result in results:
-            noon = datetime.combine(result.day, time(12), JST)
+            midnight = datetime.combine(result.day, time(), JST)
+            days_apart = func.abs(func.floor(extract("epoch", Diary.time - midnight) / 86400))
             nearest.append(select(Diary.id)
                            .where(Diary.user_id == self.user_id, delivered(),
                                   and_(*in_days(Diary.time, result.day - WITHIN, result.day + WITHIN)))
-                           .order_by(func.abs(extract("epoch", Diary.time - noon)), Diary.id)
+                           .order_by(days_apart, Diary.time.desc(), Diary.id.desc())
                            .limit(self.per_year))
         query = select(Diary).where(or_(*(Diary.id.in_(ids) for ids in nearest))).order_by(Diary.time, Diary.id)
         rows = s.scalars(loading(query, DiaryRecord)).all()

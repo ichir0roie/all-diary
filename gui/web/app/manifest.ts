@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { T } from "@/lib/text";
 
-// マニフェストが無いと、スマホでホーム画面に入れたとき入れた時点の URL(`/similar?diary=ID` など)から開くので、
+// マニフェストが無いと、スマホでホーム画面に入れたとき入れた時点の URL(`/?similar=ID` など)から開くので、
 // 開く所を `/` に決める。アイコンの PNG(public/)は app/icon.svg から書き出したもの
 export default function manifest(): MetadataRoute.Manifest {
   return {

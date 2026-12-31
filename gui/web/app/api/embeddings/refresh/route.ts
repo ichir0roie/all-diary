@@ -22,7 +22,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (stale.diaries.length === 0) return Response.json({ refreshed: 0, remaining: 0 });
   let vectors: number[][];
   try {
-    vectors = await embed(stale.diaries.map((diary) => diary.text), "search_document");
+    vectors = await embed(stale.diaries.map((diary) => diary.text));
   } catch (e) {
     console.error(e instanceof Error ? e.message : String(e));
     return Response.json({ detail: T.similar.unavailable }, { status: 502 });

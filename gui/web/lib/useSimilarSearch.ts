@@ -28,5 +28,5 @@ export function useSimilarSearch(text: string) {
     };
   }, [text]);
 
-  return { similar, setSimilar, error };
+  return { similar, error };
 }

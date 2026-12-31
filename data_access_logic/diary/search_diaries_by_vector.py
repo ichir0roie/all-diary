@@ -21,7 +21,8 @@ class SearchDiariesByVector(SessionEntrypoint):
 
     def execute(self, s: Session) -> list[SimilarDiary]:
         require_current_model(self.search.model)
-        return similar_diaries(s, near_vector(s, self.user_id, self.search.embedding, limit=self.search.limit))
+        return similar_diaries(s, near_vector(s, self.user_id, self.search.embedding, self.search.letters,
+                                            limit=self.search.limit))
 
 
 def require_current_model(model: str) -> None:

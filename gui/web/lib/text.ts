@@ -54,7 +54,7 @@ export const T = {
     cancel: "Cancel",
     fromPast: (written: string) => `✉ Sent from ${written}`,
     openDay: "Show nearby",
-    openBoard: "Open in board",
+    backToToday: "Back to today",
     showMore: "Show more",
     showLess: "Show less",
   },
@@ -74,22 +74,16 @@ export const T = {
 
   similar: {
     title: "Similar diaries",
-    source: "Diaries similar to this one",
+    toText: "Similar to your text",
     sourceOf: (day: string) => `Similar to ${day}`,
     searchLabel: "Find diaries similar to this text",
     searchPlaceholder: "Describe a day, a feeling, or a topic",
     hint: "Finds diaries close in meaning, even when the words differ. Or click a diary on any page and choose “Similar diaries”.",
-    found: "Most similar first",
     none: "No similar diary.",
-    backToSearch: "Search by text",
     noteLabel: (day: string) => `Similar diary, ${day}. Show the diaries near it`,
     textRequired: "Type some text to search with.",
     unavailable: "Similar diaries are not available now. Try again later.",
     lookingBack: "Looking for similar diaries",
-    daysLikeThis: "Days like this one",
-    close: "Close",
-    ago: (unit: "day" | "month" | "year", count: number) =>
-      unit === "day" && count === 0 ? "Earlier today" : unit === "day" && count === 1 ? "Yesterday" : `${count} ${unit}${count === 1 ? "" : "s"} ago`,
   },
 
   future: {

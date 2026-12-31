@@ -14,12 +14,12 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!text) return Response.json({ detail: T.similar.textRequired }, { status: 422 });
   let embedding: number[];
   try {
-    [embedding] = await embed([text], "search_query");
+    [embedding] = await embed([text]);
   } catch (e) {
     console.error(e instanceof Error ? e.message : String(e));
     return Response.json({ detail: T.similar.unavailable }, { status: 502 });
   }
-  const found = await callApiJson(userId, "POST", "/api/embeddings/search", { model: EMBEDDING_MODEL, embedding });
+  const found = await callApiJson(userId, "POST", "/api/embeddings/search", { model: EMBEDDING_MODEL, embedding, letters: [...text].length });
   if (!found.ok) {
     console.error(`ベクトルで探せない: API が ${found.status} を返した`);
     return Response.json({ detail: T.similar.unavailable }, { status: 502 });

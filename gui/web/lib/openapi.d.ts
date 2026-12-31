@@ -1021,6 +1021,8 @@ export interface components {
             model: string;
             /** Embedding */
             embedding: number[];
+            /** Letters */
+            letters: number;
             /**
              * Limit
              * @default 20
