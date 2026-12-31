@@ -1,12 +1,12 @@
 import { Sha256 } from "@aws-crypto/sha256-js";
 import { createServerRunner } from "@aws-amplify/adapter-nextjs";
-import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
 import { defaultProvider } from "@aws-sdk/credential-provider-node";
 import { SignatureV4 } from "@smithy/signature-v4";
 import { fetchAuthSession } from "aws-amplify/auth/server";
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
 import { amplifyConfig, loginRequired } from "@/lib/auth";
+import { readParameter } from "@/lib/parameter";
 import { T } from "@/lib/text";
 
 // 画面のサーバーの `/api/*` の口(app/api/)が共に使う、呼ぶ人の確かめと、API への署名。
@@ -30,21 +30,13 @@ const signer = lambdaUrlRegion
   ? new SignatureV4({ service: "lambda", region: lambdaUrlRegion, credentials: defaultProvider(), sha256: Sha256, applyChecksum: true })
   : null;
 
-// Amplify では合言葉を環境変数やビルドの成果物に写さず、SSM の SecureString からコンピュートロールで読む(infra の DiaryApi が権限を付ける)。
-// 替えた鍵を建て直し無しで拾うよう、読んだ値は少しのあいだだけ持つ
+// Amplify では合言葉を環境変数やビルドの成果物に写さず、SSM の SecureString からコンピュートロールで読む(infra の DiaryApi が権限を付ける)
 const API_KEY_PARAMETER = "/diary/api-keys/gui";
-const API_KEY_TTL_MS = 5 * 60 * 1000;
-const ssm = lambdaUrlRegion ? new SSMClient({ region: lambdaUrlRegion, credentials: defaultProvider() }) : null;
-let cachedApiKey: { value: string; expiresAt: number } | null = null;
 
 /** 流すときに付ける合言葉。手元の API なら空 */
 async function apiKey(): Promise<string> {
-  if (apiKeyFromEnv || !ssm) return apiKeyFromEnv;
-  if (cachedApiKey && Date.now() < cachedApiKey.expiresAt) return cachedApiKey.value;
-  const { Parameter } = await ssm.send(new GetParameterCommand({ Name: API_KEY_PARAMETER, WithDecryption: true }));
-  if (!Parameter?.Value) throw new Error(`SSM の ${API_KEY_PARAMETER} が空`);
-  cachedApiKey = { value: Parameter.Value, expiresAt: Date.now() + API_KEY_TTL_MS };
-  return cachedApiKey.value;
+  if (apiKeyFromEnv || !lambdaUrlRegion) return apiKeyFromEnv;
+  return readParameter(API_KEY_PARAMETER, lambdaUrlRegion);
 }
 
 /** 要求を出した人の Cognito の sub。ログインしていなければ null */

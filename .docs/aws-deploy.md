@@ -73,7 +73,7 @@ npx cdk deploy    # 当てる
 | --- | --- |
 | `DiaryData` | 手元の道具とほかのスタックが引く値を、SSM パラメータ `/diary/*` に置く(db のエンドポイント・ポート・db 名・マスターの秘密の ARN、踏み台と EC2 Instance Connect Endpoint の ID) |
 | `DiaryCi` | ECR リポジトリ `diary-api`、GitHub の OIDC プロバイダ、CI のロール `github-all-diary-deploy`([ci-cd.md](ci-cd.md)) |
-| `DiaryApi` | Lambda `diary-api`(VPC の中)・関数 URL・セキュリティグループ・実行ロール・ログの出し先(保存 2 週間)・Amplify の SSR が関数 URL と Bedrock の埋め込みのモデルを呼ぶロール。関数 URL は SSM の `/diary/api/function-url` にも出す |
+| `DiaryApi` | Lambda `diary-api`(VPC の中)・関数 URL・セキュリティグループ・実行ロール・ログの出し先(保存 2 週間)・Amplify の SSR が関数 URL と Bedrock の埋め込みのモデルを呼び、合言葉を読み、Claude API に名乗るロール。関数 URL は SSM の `/diary/api/function-url` にも出す |
 | `DiaryReminder` | 書いていない日の知らせを送る Lambda `diary-reminder`(VPC の外)と、それを 30 分ごとに起こす EventBridge の規則。知らせの鍵を置いたときだけ建つ(下の「書いていない日の知らせ」) |
 | `DiaryAuth` | 画面のログインに使う Cognito のユーザープール(料金区分 Lite)と、画面用のアプリクライアント。ID は SSM の `/diary/auth/user-pool-id`・`/diary/auth/user-pool-client-id` に出す |
 
@@ -196,6 +196,38 @@ EventBridge(30 分ごと)─▶ Lambda diary-reminder(VPC の外)─関数 URL�
 2. `npx cdk deploy DiaryApi`(Amplify の SSR のコンピュートロールに、このモデルだけの `bedrock:InvokeModel` が付く)
 3. `main` に push する
 4. 日記の画面を開く。前からある日記は、そのとき裏でまとめて埋め込まれる
+
+## AI のコメント(Claude API)
+
+投稿した日記と、そのとき画面に並ぶ日記を Claude に読ませ、コメントを画面に出す(仕組みは [gui/readme.md](../gui/readme.md#ai-のコメントの仕組み))。
+コメントは保存しないので、db の側の用意は要らない。
+
+API キーは作らない。画面のサーバーが自分のロールの身分証(JWT)を AWS の STS からもらい、Claude の短いトークンに替える
+(Workload Identity Federation。https://platform.claude.com/docs/en/manage-claude/wif-providers/aws )。
+
+1. AWS アカウントで、身分証を外へ出せるようにする(アカウントに一度だけ。CloudFormation では持てない)。返る `IssuerIdentifier` を次に使う
+
+   ```
+   aws iam enable-outbound-web-identity-federation
+   ```
+
+2. Claude Console の「Workload identity」(https://platform.claude.com/keys/workload-identity)で「Connect workload」→「AWS」を選び、次を入れる
+   - Issuer URL: 手順 1 の `IssuerIdentifier`
+   - Subject: 画面のサーバーのロールの ARN(SSM の `/diary/amplify/compute-role-arn`)。`*` は付けない
+   - Audience: `https://api.anthropic.com`
+3. 出てきた ID を SSM に置く(秘密ではない)。規則が二つ以上の workspace に効くときだけ、`workspaceId` も足す
+
+   ```
+   aws ssm put-parameter --name /diary/anthropic/federation --type String --value \
+     '{"organizationId":"<組織の ID>","federationRuleId":"fdrl_<...>","serviceAccountId":"svac_<...>"}'
+   ```
+
+4. `npx cdk deploy DiaryApi`(Amplify の SSR のコンピュートロールが、このパラメータを読み、Claude 宛ての身分証をもらえるようになる)
+5. `main` に push する
+
+繋ぎを断つときは、Claude Console で規則(federation rule)を止める。
+ロールを作り直して ARN が変わったら、規則の Subject も直す。
+料金は投稿するたびに掛かる。Claude Console で月の上限を決めておく。
 
 ## 守り
 

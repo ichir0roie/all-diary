@@ -84,6 +84,14 @@ export function apiKeyParameter(caller: "gui" | "reminder"): string {
   return `${parameterPrefix}/api-keys/${caller}`;
 }
 
+// 投稿した日記へのコメントを書く Claude API の認証(Workload Identity Federation)。画面のサーバー(gui/web/lib/claude.ts)だけが使う
+export const claude = {
+  // Claude Console が決める ID(秘密ではない)の置き場所。画面のサーバーが実行時に読む
+  federationParameter: `${parameterPrefix}/anthropic/federation`,
+  // STS の身分証の宛先。Claude の側の決まり
+  audience: "https://api.anthropic.com",
+};
+
 // 書いていない日の知らせ(Web Push)の鍵。infra/bin/push-keys.ts が作る。公開鍵が無ければ、知らせの無い形で建てる
 export const push = {
   vapidParameter: `${parameterPrefix}/push/vapid`,

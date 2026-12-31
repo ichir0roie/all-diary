@@ -7,7 +7,7 @@ import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as logs from "aws-cdk-lib/aws-logs";
 import * as ssm from "aws-cdk-lib/aws-ssm";
 import type { Construct } from "constructs";
-import { api, apiKeyParameter, appDatabaseUser, databaseName, embedding, parameterPrefix, readParameter } from "./config.js";
+import { api, apiKeyParameter, appDatabaseUser, claude, databaseName, embedding, parameterPrefix, readParameter } from "./config.js";
 import type { DiaryData } from "./data-stack.js";
 
 interface DiaryApiStackProps extends StackProps {
@@ -92,11 +92,23 @@ export class DiaryApiStack extends Stack {
       description: "Amplify SSR (gui/web) calls diary-api function URL",
     });
     grantInvokeViaFunctionUrl(amplifyComputeRole, fn.functionArn);
-    // 画面のサーバー(route handler)は合言葉を実行時に SSM から読む。Amplify の環境変数やビルドの成果物に鍵を写さないため。
+    // 画面のサーバー(route handler)は合言葉と Claude の認証の設定を実行時に SSM から読む。Amplify の環境変数やビルドの成果物に写さないため。
     // SecureString は AWS 管理の鍵(aws/ssm)で暗号化してあり、その鍵のポリシーが同じアカウントの SSM 越しの復号を許すので、kms の権限は要らない
     amplifyComputeRole.addToPolicy(new iam.PolicyStatement({
       actions: ["ssm:GetParameter"],
-      resources: [`arn:aws:ssm:${this.region}:${this.account}:parameter${apiKeyParameter("gui")}`],
+      resources: [apiKeyParameter("gui"), claude.federationParameter]
+        .map((name) => `arn:aws:ssm:${this.region}:${this.account}:parameter${name}`),
+    }));
+    // Claude API へは鍵を置かず、このロールの身分証(JWT)を STS からもらって名乗る。宛先は Claude だけに絞る。
+    // ForAllValues は宛先が無い要求も通すので、Null で宛先のあることを求める
+    amplifyComputeRole.addToPolicy(new iam.PolicyStatement({
+      actions: ["sts:GetWebIdentityToken"],
+      resources: ["*"],
+      conditions: {
+        "ForAllValues:StringEquals": { "sts:IdentityTokenAudience": claude.audience },
+        Null: { "sts:IdentityTokenAudience": "false" },
+        NumericLessThanEquals: { "sts:DurationSeconds": 300 },
+      },
     }));
     // 関数は NAT の無い VPC にいて Bedrock に届かないので、日記の埋め込みは VPC の外の画面のサーバーが作って関数に渡す
     amplifyComputeRole.addToPolicy(new iam.PolicyStatement({

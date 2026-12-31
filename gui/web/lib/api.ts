@@ -80,6 +80,9 @@ export const commitDiary = async (text: string, time?: string) => {
 export const commitComment = (diaryId: number, text: string) =>
   api<CommentRecord>("/api/comments", { method: "POST", body: JSON.stringify({ diary_id: diaryId, text }) });
 
+/** 投稿した日記への、Claude のコメント。画面に並ぶほかの日記も一緒に読ませる。保存はしない(app/api/diaries/[diaryId]/ai-comment) */
+export const requestAiComment = (diaryId: number) => api<{ text: string }>(`/api/diaries/${diaryId}/ai-comment`, { method: "POST" });
+
 export const updateDiary = (diaryId: number, text: string) =>
   api<DiaryRecord>(`/api/diaries/${diaryId}`, { method: "PATCH", body: JSON.stringify({ text }) });
 

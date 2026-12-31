@@ -3,19 +3,16 @@
 import { useEffect, useState } from "react";
 import DiaryTable from "@/components/DiaryTable";
 import { listSimilarDiaries, refreshEmbeddingBatch, type DiaryRecord, type SimilarDiary } from "@/lib/api";
-import { byYear } from "@/lib/diaryTable";
+import { byYear, SIMILAR_COUNT } from "@/lib/diaryTable";
 import { today } from "@/lib/date";
 import { T } from "@/lib/text";
 import { useSimilarSearch } from "@/lib/useSimilarSearch";
-
-// 日記から探すときに出す数。投稿したあとに出すのもこの数
-const COUNT = 10;
 
 /** 日記に似た日記を、近い順に選んで返す。書いた・直したばかりの日記も探せるよう、足りない埋め込みを先に作る */
 export async function findSimilar(diaryId: number): Promise<SimilarDiary[]> {
   // 作れなくても、前に作った分では探せる
   await refreshEmbeddingBatch().catch(() => {});
-  return listSimilarDiaries(diaryId, COUNT);
+  return listSimilarDiaries(diaryId, SIMILAR_COUNT);
 }
 
 type TableProps = {

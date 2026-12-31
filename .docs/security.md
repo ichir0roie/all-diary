@@ -8,7 +8,7 @@ AWS の構成と建て方は [aws-deploy.md](aws-deploy.md)、CI は [ci-cd.md](
 
 | 守るもの | 重さ | 置き場所 |
 | --- | --- | --- |
-| 日記・コメントの本文 | 最も重い | RDS(db `diary`)だけ。リポジトリ・ログ・CI には出さない。投稿する前の書きかけだけは、書いている端末のブラウザ(localStorage)に置く。似た日記を探すために、画面のサーバーから Amazon Bedrock へ送る |
+| 日記・コメントの本文 | 最も重い | RDS(db `diary`)だけ。リポジトリ・ログ・CI には出さない。投稿する前の書きかけだけは、書いている端末のブラウザ(localStorage)に置く。似た日記を探すために、画面のサーバーから Amazon Bedrock へ送る。投稿した日記と、そのとき画面に並ぶ日記・コメントは、AI のコメントを作るために Claude API(Anthropic)へ送る |
 | 日記の埋め込み(ベクトル) | 最も重い(本文の中身を推し量れる) | RDS の表 `diary_embedding` だけ。日記を消せば一緒に消える。ブラウザ・ログには出さない |
 | ログインの手段 | 重い | Cognito(パスワード)と、ブラウザのクッキー(トークン) |
 | AWS への入口 | 重い | 合言葉、RDS のマスターのパスワード、CI のロール |
@@ -20,6 +20,7 @@ AWS の構成と建て方は [aws-deploy.md](aws-deploy.md)、CI は [ci-cd.md](
 | --- | --- | --- | --- | --- |
 | API の合言葉(`gui`) | SSM `/diary/api-keys/gui`(SecureString) | 無し。Lambda の環境変数 `DIARY_API_KEYS`(と CloudFormation の template)には SHA-256 だけを置き、画面のサーバーは実行時に SSM から読んで 5 分だけ持つ | SSM の SecureString を読める人と、Amplify の SSR のコンピュートロール | [aws-deploy.md](aws-deploy.md#守り)の「合言葉を替える」 |
 | 知らせを送る側の合言葉(`reminder`) | SSM `/diary/api-keys/reminder`(SecureString) | 無し(Lambda の環境変数には SHA-256 だけ) | SSM の SecureString を読める人と、`DiaryReminder` の実行ロール | SSM の値を `--overwrite` で替え、`npx cdk deploy DiaryApi` |
+| Claude API への権限 | 無し(API キーを持たない) | STS の身分証(5 分)と引き換えの短いトークン。画面のサーバーのメモリにだけ置く | Amplify の SSR のコンピュートロール(Claude Console の規則が、このロールの ARN だけを通す)。手元では、開発者の `ant auth login` のログイン | 不要。断つときは Claude Console で規則を止める |
 | 知らせの署名の鍵(VAPID) | SSM `/diary/push/vapid`(SecureString) | 無し(公開鍵は秘密ではなく、画面にも渡る) | 同上 | 三つのパラメータを消して `infra/bin/push-keys.ts` を回し直し、`DiaryApi` を deploy する。端末ごとに知らせを付け直す |
 | 知らせの届け先(端末ごとの URL と鍵) | RDS の表 `reminder` | 無し(ログにはプッシュサービスのホストだけを出す) | `diary_app` と、送る間の `DiaryReminder` | 画面で知らせをやめるか、サインアウトする |
 | RDS のマスターのパスワード | Secrets Manager(RDS の管理。自動で替わる) | 無し(`tool.aws.rds --` がその場で読み、子のプロセスにだけ渡す) | `secretsmanager:GetSecretValue` を持つ人 | RDS が替える |
@@ -54,6 +55,7 @@ AWS の構成と建て方は [aws-deploy.md](aws-deploy.md)、CI は [ci-cd.md](
 | 知らせを送る側 → 外 | 送るのは続いている日数だけで、日記の本文は渡さない。中身は端末の鍵で暗号にし、プッシュサービスにも読めない。届け先は、知っているプッシュサービスのホストしか登録できない | `infra/lambda/reminder`・`data_access_logic/reminder/form.py` |
 | 画面 → Bedrock | HTTPS と SigV4 の署名で送る。モデルは東京のリージョンで動くものを直に指し、よそのリージョンへ回る推論プロファイルは使わない。コンピュートロールに許すのは、この一つのモデルの `bedrock:InvokeModel` だけ | `gui/web/lib/embedding.ts`・`DiaryApi` |
 | | 封をした未来の日記は、届くまで送らない。Bedrock の誤りの応答は、送った文章を含みうるのでログに出さず、番号と種類だけを出す | `list_stale_embeddings.py`・`embedding.ts` |
+| 画面 → Claude API | 投稿した日記と、そのとき画面に並ぶ日記・コメント・続けた日数だけを、HTTPS で送る。返ったコメントは画面に出すだけで保存しない。封をした未来の日記は API が返さないので送られない。日本の外で処理され、使うモデル(Claude Opus 5.6)は送った内容を 30 日持つ決まり。誤りの文言と SDK のログは本文を含みうるので出さず、番号・種類・request-id だけを出す | `gui/web/lib/aiComment.ts` |
 | ③ API → db | Lambda は NAT の無い VPC の中。外へ出る道が無い | `DiaryData`・`DiaryApi` |
 | | db への TLS は、RDS の CA の束で証明書とホスト名を確かめる(`sslmode=verify-full`)。手元からの転送は、踏み台までの SSH の中を通す代わりに確かめない(`require`) | `DiaryApi`・`infra/lambda/Dockerfile` |
 | | db のロール `diary_app` は行の読み書きだけ(DDL 無し)。パスワードを持たず IAM 認証で繋ぐ | `infra/sql/diary_app.sql` |

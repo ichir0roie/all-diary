@@ -222,6 +222,14 @@ export const T = {
     deleteConfirm: "Delete this comment?",
   },
 
+  aiComment: {
+    title: "Comment from AI",
+    badge: "AI",
+    writing: "Claude is reading your diary…",
+    close: "Close the comment",
+    unavailable: "Claude could not write a comment. Try again later.",
+  },
+
   data: {
     title: "Data",
     kinds: { diary: "Diary", comment: "Comment" },

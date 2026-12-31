@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
+import AiComment, { type AiCommentState } from "@/components/AiComment";
 import DiaryInput from "@/components/DiaryInput";
 import HabitPanel from "@/components/HabitPanel";
 import NearbyTable from "@/components/NearbyTable";
@@ -9,7 +10,7 @@ import SimilarPanel from "@/components/SimilarPanel";
 import { findSimilar, SimilarToDiary, SimilarToPosted, SimilarToText } from "@/components/SimilarTable";
 import TagPanel from "@/components/TagPanel";
 import {
-  countDiariesByDay, readDiary, readHabit, refreshEmbeddings, type DayCount, type DiaryRecord, type Habit, type SimilarDiary,
+  countDiariesByDay, readDiary, readHabit, refreshEmbeddings, requestAiComment, type DayCount, type DiaryRecord, type Habit, type SimilarDiary,
 } from "@/lib/api";
 import { dateOnly, parseDayText, today } from "@/lib/date";
 import { T } from "@/lib/text";
@@ -43,6 +44,9 @@ function Home() {
   const [lookingBack, setLookingBack] = useState(false);
   // 投稿のあと、探しているあいだに別の表を開いたら、結果で上書きしない
   const search = useRef(0);
+  // 最後に投稿した日記への AI のコメント。保存しないので、ほかの表を開いても、閉じるまで残す
+  const [aiComment, setAiComment] = useState<AiCommentState | null>(null);
+  const commenting = useRef(0);
   const [written, setWritten] = useState<{ habit: Habit; counts: DayCount[] } | null>(null);
   const [writtenError, setWrittenError] = useState<string | null>(null);
 
@@ -89,13 +93,31 @@ function Home() {
   const showSimilar = (diary: DiaryRecord) => open({ similar: String(diary.id) });
   const refresh = () => setReload((count) => count + 1);
 
+  const closeAiComment = () => {
+    commenting.current += 1;
+    setAiComment(null);
+  };
+  /** 似た日記を選び終えてから呼ぶ(画面のサーバーが、同じ日記を選んで読ませるため) */
+  const writeAiComment = async (diary: DiaryRecord, mine: number) => {
+    // 待つあいだに閉じたか、次を投稿していたら、頼まない・出さない
+    if (mine !== commenting.current) return;
+    const comment = await requestAiComment(diary.id).then(
+      ({ text }): AiCommentState => ({ status: "written", text }),
+      (e): AiCommentState => ({ status: "failed", error: e instanceof Error ? e.message : String(e) }),
+    );
+    if (mine === commenting.current) setAiComment(comment);
+  };
+
   const onPosted = async (diary: DiaryRecord) => {
+    const comment = ++commenting.current;
+    setAiComment({ status: "writing" });
     show(today());
     refresh();
     const mine = search.current;
     setLookingBack(true);
     // 似た日記が無い・探せないときは、書いた日記の入った今日の表のままにする
     const similar = await findSimilar(diary.id).catch(() => []);
+    void writeAiComment(diary, comment);
     if (mine !== search.current) return;
     if (similar.length > 0) {
       setLastPosted({ diary, similar });
@@ -121,6 +143,7 @@ function Home() {
             <button type="button" className="link" onClick={() => show(now)}>{T.diary.backToToday}</button>
           </div>
         )}
+        {aiComment && <AiComment comment={aiComment} onClose={closeAiComment} />}
         {/* 出すものが変わったら、スクロールの位置ごと作り直す */}
         <div key={searching ? "text" : posted ? `posted-${posted.diary.id}` : similarId ?? day} className="home-table">
           {searching ? (
