@@ -55,6 +55,7 @@ AWS の構成と建て方は [aws-deploy.md](aws-deploy.md)、CI は [ci-cd.md](
 | 画面 → Bedrock | HTTPS と SigV4 の署名で送る。モデルは東京のリージョンで動くものを直に指し、よそのリージョンへ回る推論プロファイルは使わない。コンピュートロールに許すのは、この一つのモデルの `bedrock:InvokeModel` だけ | `gui/web/lib/embedding.ts`・`DiaryApi` |
 | | 封をした未来の日記は、届くまで送らない。Bedrock の誤りの応答は、送った文章を含みうるのでログに出さず、番号と種類だけを出す | `list_stale_embeddings.py`・`embedding.ts` |
 | ③ API → db | Lambda は NAT の無い VPC の中。外へ出る道が無い | `DiaryData`・`DiaryApi` |
+| | db への TLS は、RDS の CA の束で証明書とホスト名を確かめる(`sslmode=verify-full`)。手元からの転送は、踏み台までの SSH の中を通す代わりに確かめない(`require`) | `DiaryApi`・`infra/lambda/Dockerfile` |
 | | db のロール `diary_app` は行の読み書きだけ(DDL 無し)。パスワードを持たず IAM 認証で繋ぐ | `infra/sql/diary_app.sql` |
 | | 任意の SQL を受ける口は無い。入口は必ず `user_id` で行を絞る | `data_access_logic/` |
 | | RDS は公開せず、バックアップ 7 日・削除保護 | `DiaryData` |
@@ -94,11 +95,9 @@ AWS:
 1. **二段階認証が無い。** パスワードが漏れれば日記を全部読まれる。Cognito の Lite でも TOTP(認証アプリ)は使える。
    `mfa: REQUIRED` はユーザープールを作るときにしか選べないので、今のプールでは `OPTIONAL` と `mfaSecondFactor: { otp: true, sms: false }` にし、
    画面に TOTP を登録する所(aws-amplify の `setUpTOTP`・`verifyTOTPSetup`・`updateMFAPreference`)を足す
-2. **トークンがスクリプトから読めるクッキーにあり、更新のトークンが 365 日もつ。** 画面に XSS があれば、1 年使える鍵を持ち出される。
-   更新のトークンを 30〜90 日に縮めるか、nonce を使った `script-src` の Content-Security-Policy を足す(Next.js の proxy で nonce を振る)。
+2. **トークンがスクリプトから読めるクッキーにあり、更新のトークンが 90 日もつ。** 画面に XSS があれば、その間使える鍵を持ち出される。
+   nonce を使った `script-src` の Content-Security-Policy を足す(Next.js の proxy で nonce を振る)。
    今の見出しは埋め込みなどを禁じるだけで、スクリプトの出所は絞っていない
 3. **CDK が作る RDS のストレージが暗号化されていない。** `storageEncrypted` を足すとインスタンスの作り直しになる(削除保護で deploy が止まる)。
    スナップショットを取り、暗号化して写し、そこから建て直して付け替える。使い回す RDS は上のチェックリストで確かめる
-4. **db への TLS が証明書を確かめていない(`sslmode=require`)。** VPC の中なので差し迫ってはいないが、RDS の CA の束を Lambda のイメージに入れ、
-   `sslmode=verify-full` にできる
-5. **気付く仕組みが無い。** Lambda の 4xx・5xx の増え方、Cognito のログインの失敗、CloudTrail の root の使用に、CloudWatch のアラームを付ける
+4. **気付く仕組みが無い。** Lambda の 4xx・5xx の増え方、Cognito のログインの失敗、CloudTrail の root の使用に、CloudWatch のアラームを付ける

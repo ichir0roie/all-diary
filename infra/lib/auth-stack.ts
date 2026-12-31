@@ -21,8 +21,9 @@ export class DiaryAuthStack extends Stack {
     const client = userPool.addClient("GuiClient", {
       authFlows: { userSrp: true },
       preventUserExistenceErrors: true,
-      // 画面を開くたびにパスワードを聞かないよう、更新のトークンを長く持たせる(Basic 認証をやめた理由がこれ)
-      refreshTokenValidity: Duration.days(365),
+      // 画面を開くたびにパスワードを聞かないよう、更新のトークンを長めに持たせる(Basic 認証をやめた理由がこれ)。
+      // トークンはスクリプトから読めるクッキーにあり、持ち出されるとこの間ずっと使えるので、三か月で切る
+      refreshTokenValidity: Duration.days(90),
     });
 
     // Amplify のアプリは CDK の外にあるので、この値を Amplify の環境変数 NEXT_PUBLIC_DIARY_USER_POOL_* に写す

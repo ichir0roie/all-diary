@@ -17,6 +17,10 @@ ENV PYTHONUNBUFFERED=1 \
     AWS_LWA_READINESS_CHECK_PATH=/api/ping \
     PYTHONPATH=/var/task
 
+# db のサーバー証明書を確かめるための、RDS の CA の束。どのリージョンに建てても使えるよう全リージョンの分を入れる。
+# 置き場所は infra/lib/api-stack.ts の sslrootcert と同じにする。ADD で取った物は root しか読めないので、Lambda の実行ユーザーにも読めるようにする(--chmod は新しく出来るフォルダにも掛かって中に入れなくなるので、元からあるフォルダに置く)
+ADD --chmod=644 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /etc/ssl/certs/rds-global-bundle.pem
+
 WORKDIR /var/task
 
 COPY requirements.txt .

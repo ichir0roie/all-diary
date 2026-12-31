@@ -74,7 +74,9 @@ export class DiaryApiStack extends Stack {
       securityGroups: [functionSecurityGroup],
       environment: {
         DIARY_DATABASE_URL:
-          `postgresql+psycopg://${appDatabaseUser}@${db.endpoint}:${db.port}/${databaseName}?sslmode=require`,
+          // 繋いだ先が本物の RDS か、証明書とホスト名で確かめる。CA の束はイメージに入れてある(infra/lambda/Dockerfile)
+          `postgresql+psycopg://${appDatabaseUser}@${db.endpoint}:${db.port}/${databaseName}`
+          + "?sslmode=verify-full&sslrootcert=/etc/ssl/certs/rds-global-bundle.pem",
         DIARY_DATABASE_IAM_AUTH: "1",
         // 鍵の本体は template に載せず、SHA-256 だけを渡す(gui/api/app.py が届いた鍵のハッシュと比べる)
         DIARY_API_KEYS: [hashedKey("gui"), ...(props.pushPublicKey ? [hashedKey("reminder")] : [])].join(","),
