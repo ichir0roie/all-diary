@@ -13,7 +13,7 @@ from db.schema import Comment, Diary
 
 class SearchDiaries(SessionEntrypoint):
     """空白で区切った言葉のどれもが、本文かコメントに含まれる日記を、新しい順に `limit` 件まで返す(英字の大小は分けない)。
-    `total` は当てはまる日記の全部の数。期間は日記の日付で絞る。言い回しの近さで探すのは `SearchSimilarDiaries`。"""
+    `total` は当てはまる日記の全部の数。期間は日記の日付で絞る。意味の近さで探すのは `SearchDiariesByVector`。"""
 
     def __init__(self, user_id: str, search: DiarySearchForm):
         if not search.words.split():

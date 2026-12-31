@@ -65,8 +65,8 @@ export default function OnThisDay() {
             {aroundDays > 0 && (
               <span className="span">{T.onThisDay.span(monthDay(year.start_date), monthDay(year.end_date))}</span>
             )}
-            <Link className="open-week" href={`/?${new URLSearchParams({ day: addDays(year.start_date, aroundDays) })}`}>
-              {T.diary.openWeek}
+            <Link className="open-day" href={`/?${new URLSearchParams({ day: addDays(year.start_date, aroundDays) })}`}>
+              {T.diary.openDay}
             </Link>
           </h2>
           {year.diaries.length === 0 && <div className="empty">{T.diary.empty}</div>}

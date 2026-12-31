@@ -105,7 +105,7 @@ function Results({ words, from, to }: Conditions) {
       {diaries.map((diary) => (
         <div key={`${diary.id}-${diary.comments.length}`} className="search-item">
           <div className="meta">
-            <Link href={`/?${new URLSearchParams({ day: dayOf(diary.time) })}`}>{T.diary.openWeek}</Link>
+            <Link href={`/?${new URLSearchParams({ day: dayOf(diary.time) })}`}>{T.diary.openDay}</Link>
           </div>
           <DiaryCard diary={diary} words={result.words} onDeleted={removeDiary} />
         </div>

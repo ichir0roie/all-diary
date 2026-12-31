@@ -59,3 +59,13 @@ export function parseDayText(text: string): string {
   const date = fromDay(day);
   return !Number.isNaN(date.getTime()) && toDay(date) === day ? day : "";
 }
+
+/** `fromDay` から `toDay` まで("YYYY-MM-DD")に経った長さを、満ちた一番大きな単位で */
+export function elapsed(fromDay: string, toDay: string): { unit: "day" | "month" | "year"; count: number } {
+  const [fromYear, fromMonth, fromDate] = fromDay.split("-").map(Number);
+  const [toYear, toMonth, toDate] = toDay.split("-").map(Number);
+  const months = (toYear - fromYear) * 12 + toMonth - fromMonth - (toDate < fromDate ? 1 : 0);
+  if (months >= 12) return { unit: "year", count: Math.floor(months / 12) };
+  if (months >= 1) return { unit: "month", count: months };
+  return { unit: "day", count: Math.round((Date.parse(toDay) - Date.parse(fromDay)) / 86_400_000) };
+}

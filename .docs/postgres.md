@@ -28,13 +28,22 @@ RDS に作るときは、マスターで流す(`tool.aws.rds` がマスターの
 
 | 場所 | サーバー | URL |
 | --- | --- | --- |
-| 手元 | Docker のコンテナ `diary-postgres`(`postgres:18`、ボリューム `diary-postgres-data`) | `postgresql+psycopg://diary:diary@127.0.0.1:55433/diary_dev` |
-| web のセッション | apt で入れた PostgreSQL | `postgresql+psycopg://diary:diary@127.0.0.1:5432/diary_dev` |
+| 手元 | Docker のコンテナ `diary-postgres`(`pgvector/pgvector:pg18`、ボリューム `diary-postgres-data`) | `postgresql+psycopg://diary:diary@127.0.0.1:55433/diary_dev` |
+| web のセッション | apt で入れた PostgreSQL と pgvector | `postgresql+psycopg://diary:diary@127.0.0.1:5432/diary_dev` |
 
 テスト(`tool.test`)は、同じサーバーの `diary_test` を使う。本番の行は写さず、テストが自分の行を足す(`.claude/docs/testing.md`)。
 
 `diary_dev` も本番の行は写さない。画面や API を手元で試すときは、`.venv/bin/python -m tool.dev.mock_data` で作り物の日記とコメント
 (今の前後 10 年に散らした時刻)を入れる(`gui/readme.md`「モックの日記で試す」)。
+
+## pgvector
+
+似た日記を探すための埋め込み(表 `diary_embedding`)は、拡張 pgvector の `vector(1024)` の列に持つ。
+
+- 型は `db/schema.py` の `VectorType`。python では float の list で、db とは `[0.1,0.2]` の文字列の形で受け渡す
+- 索引は張らない。2000 件と総当たりで比べても 0.1 秒に満たない
+- 拡張は、マイグレーションと `init_db` が `CREATE EXTENSION IF NOT EXISTS vector` で入れる。RDS で拡張を作れるのはマスターだけだが、
+  どちらもマスターで流す決まりなので、別に手で流すものは無い
 
 ## 時刻
 

@@ -2,26 +2,37 @@
 
 日記を書いて読むための道具。API(`gui/api`、FastAPI)と画面(`gui/web`、Next.js)の二つ。
 
-- 日記の画面(`/`): 同じ時期の一週間を、今年・去年・一昨年と横に並べる(狭い画面では今年の一列だけ)。
-  Year / Week のボタンで年と週をずらす。`/?day=YYYY-MM-DD` で開くとその日の週を出す(同じ日・ヒートマップ・似た日記から飛ぶ先)。
+- 日記の画面(`/`。初期画面): 今日と同じ月日に近い日記を 6 件ずつ、今年・去年・一昨年の列に詰めて並べる(日記の無い日は飛ばす。
+  前後半年より遠くへは探しに行かない)。一度に読み切り、スクロールしても読み足さない。同じ月日の日記には左に線を付け、長い日記は
+  「Show more」で開く。似た日記のある日記には、いちばん似たもの(表に出ていない日記から選ぶ)を一行添え、押すとその日の近くを出す。
+  狭い画面では年の列を横に送って読む。
+  Year / Week のボタンと日付の欄で日をずらす。`/?day=YYYY-MM-DD` で開くとその日の近くを出す(同じ日・ヒートマップ・似た日記・タグから飛ぶ先)。
+  右の欄(狭い画面では下)に、次をまとめる
+  - Habit: 続ける画面(`/habit`)と同じ、続けて書いている日数・最長・書いた日の数と、直近 20 週の書いた日。日を押すとその日の近くを出す
+  - Similar diaries: 打った文章か、日記のメニューの「Similar diaries」で選んだ日記に、意味の近い日記。押すとその日の近くを出す
+  - Tag Search: タグの一覧。押すとタグで探す画面を開く
   日記を押すと「Comment / Similar diaries / Tag… / Edit / Delete」、コメントを押すと「Tag… / Edit / Delete」のメニューが開く
   (日記を消すと付いたコメントも消える。このメニューは同じ日・似た日記の画面の日記でも同じ)。
   「Tag…」は、既にあるタグから選ぶか、打った名前で新しく作って付ける(日記・コメントに一つずつ。「No tag」で外す)。
-  下の欄で日記を書く。書きかけはその端末に残り、投稿する前に画面を閉じても、次に開いたとき続きから書ける
+  下の欄で日記を書く。書くと、似た昔の日記を三件まで欄の上に浮かべる(近い昔から順に。押すとその日の近くへ飛び、× か Escape で閉じる。無ければ何も出さない。盤の画面でも同じ)。
+  書きかけはその端末に残り、投稿する前に画面を閉じても、次に開いたとき続きから書ける
   (投稿・サインアウト・別の人のログインで消え、7 日たったものも消す。過去の日に書き足す画面 `/past` の欄も同じ)。「Send to future…」は、届ける日を選んで日記を未来へ送る(その日の 0 時まで封をし、届くとその日の日記として並ぶ)
+- 盤の画面(`/board`): 同じ月日を年ごとに横に並べ、上下に日、左右に年をどこまでもたどる。日記の画面の「Open in board」から
+  `/board?day=YYYY-MM-DD` で開くとその日を出す。狭い画面では今年の一週間だけを出す
 - タグで探す画面(`/tag-search`): 今あるタグを押して選ぶ(いくつでも。もう一度押すと外す)。選んだタグのどれか(OR)が日記か、
-  そのコメントに付いた日記を新しい順に並べる(その週を開くリンク付き)。`/tag-search?tag=ID&tag=ID` で開くとそのタグを選んで出す。
+  そのコメントに付いた日記を新しい順に並べる(その日の近くを開くリンク付き)。`/tag-search?tag=ID&tag=ID` で開くとそのタグを選んで出す。
   タグの一覧の右の「Edit」で、一覧がタグを作る・名前を変える・消す表に替わる(「Done」で戻る)。タグごとに付けた日記・コメントの数を出す。
   消したタグが付いていた日記・コメントは消えず、タグ無しに戻る
 - 言葉で探す画面(`/search`): 打った言葉を本文かコメントに含む日記を、新しい順に並べる(言葉に印を付ける)。空白で区切ると、すべてを含む
-  日記に絞る。From / To で期間を絞れる。言い回しの近い日記を探すのは似た日記の画面
+  日記に絞る。From / To で期間を絞れる。言葉が違っても話の近い日記を探すのは似た日記の画面
 - 同じ日の画面(`/on-this-day`): 今日と同じ月日の日記を、書き始めた年から今年まで年ごとに縦に並べる。Day で日をずらし、
   Range で前後何日まで含めるかを選ぶ
 - 似た日記の画面(`/similar`): 日記のメニューの「Similar diaries」から `/similar?diary=ID` で来ると、その日記を上に、
-  似た日記を似ている順に並べる(一致の割合と、その週を開くリンク付き)。メニューの「Similar」から来たときは、打った文章に似た日記を探す
-- ヒートマップの画面(`/heatmap`): 書いた日を、年ごとのカレンダーに一色の濃さで並べる。件数と文字数を切り替えられ、日を押すとその週を開く
+  似た日記を似ている順に並べる(その日の近くを開くリンク付き)。メニューの「Similar」から来たときは、打った文章に似た日記を探す。
+  似ているかは、本文を Amazon Bedrock で埋め込んだベクトルの近さで決める(下の「似た日記の仕組み」)
+- ヒートマップの画面(`/heatmap`): 書いた日を、年ごとのカレンダーに一色の濃さで並べる。件数と文字数を切り替えられ、日を押すとその日の近くを開く
 - 続ける画面(`/habit`): 日記を続けて書いている日数・いちばん長く続いた日数・書いた日の数と、この 6 週間のうち書いた日を並べる
-  (日を押すとその週を開く)。今日まだ書いていなくても、昨日まで続いていれば途切れたことにしない。未来へ送った日記は書いた日に、
+  (日を押すとその日の近くを開く)。今日まだ書いていなくても、昨日まで続いていれば途切れたことにしない。未来へ送った日記は書いた日に、
   書き足した過去の日記はその日記の日に数える。続いている日数はナビの「Habit」の横にも出し、日記を書くと数え直す。
   下の「Reminder」で、今日まだ書いていないときに、選んだ時刻(日本時間、30 分ごと)に端末へ知らせる(Web Push。端末ごとに付ける)。
   iPhone・iPad はホーム画面に入れて開いたときだけ、Brave は設定の「Use Google services for push messaging」を入れたときだけ使える。
@@ -38,7 +49,7 @@ Next.js から db を直接開くと、その全部を TypeScript にもう一�
 型は FastAPI の OpenAPI(`gui/api/openapi.json`)から `gui/web/lib/openapi.d.ts` を生成して合わせる。
 画面に出す文言(ボタン・見出し・状態表示など、英語)は `gui/web/lib/text.ts` の `T` に集め、ページ・コンポーネントには直書きしない。
 
-誰の日記かは、画面の Next.js のサーバー(`gui/web/app/api/[...path]/route.ts`)が決める。Cognito のトークン(クッキー)を
+誰の日記かは、画面の Next.js のサーバー(`gui/web/lib/apiServer.ts`)が決める。Cognito のトークン(クッキー)を
 公開鍵で確かめ、その人の sub を `x-diary-user` に入れて API へ流す。ブラウザから来た同じ名前の見出しは流さない。
 ログインを掛けない手元では、`DIARY_LOCAL_USER_ID`(既定 `local`)の人として流す。
 
@@ -93,10 +104,13 @@ API 側は `DIARY_API_KEYS` に呼ぶ側ごとの鍵の SHA-256 を `gui=sha256:
 | POST | `/api/diaries` | 日記を足す。`{"text", "time"?}`(`CommitDiary`) |
 | PATCH | `/api/diaries/{id}` | 日記の本文を書き直す。`{"text"}`(`UpdateDiary`) |
 | DELETE | `/api/diaries/{id}` | 日記を付いたコメントごと消す(`DeleteDiary`) |
+| GET | `/api/diaries/nearby?day=` | `day` と同じ月日に近い日記を 6 件ずつ、`day` の年から 3 年分、新しい年から。それぞれに、いちばん似た日記を一件添える(`ListNearbyDiaries`) |
 | GET | `/api/diaries/tagged?tag_id=…&tag_id=…` | 選んだタグのどれかが日記か、そのコメントに付いた日記を、コメント付きで新しい順に。他の人のタグが混ざれば 404(`ListTaggedDiaries`) |
 | POST | `/api/diaries/search` | `{"words", "start_date"?, "end_date"?, "limit"?}` の言葉を本文かコメントに含む日記の数と、新しい順の頭の `limit` 件(既定 50)(`SearchDiaries`) |
-| POST | `/api/diaries/similar` | `{"text"}` に似た日記の数と、似ている順の頭の 50 件(`SearchSimilarDiaries`) |
-| GET | `/api/diaries/{id}/similar` | 日記一件に似た日記の数と、似ている順の頭の 50 件。元の日記は除く(`ListSimilarDiaries`) |
+| POST | `/api/embeddings/stale` | 埋め込みが無いか古い日記の数と、新しい順の頭の 96 件の本文(`ListStaleEmbeddings`) |
+| PUT | `/api/embeddings` | 作ったベクトルを書く。`{"model", "embeddings": [{"diary_id", "source_hash", "embedding"}]}`(`StoreEmbeddings`) |
+| POST | `/api/embeddings/search` | `{"model", "embedding", "limit"?}` のベクトルに意味の近い日記(`SearchDiariesByVector`) |
+| GET | `/api/diaries/{id}/similar?limit=` | 日記一件に意味の近い日記を、近い順に(既定 20 件)。元の日記は除く(`ListSimilarDiaries`) |
 | GET | `/api/on-this-day?day=&around_days=` | `day` と同じ月日の前後の日記を、年ごとに(`ListOnThisDay`) |
 | GET | `/api/diary-counts?start_date=&end_date=` | 日ごとの日記の件数と文字数(`CountDiariesByDay`) |
 | GET | `/api/habit` | 日記を続けて書いている日数と、書いた日(`ReadHabit`。本文は返さない) |
@@ -125,6 +139,13 @@ API 側は `DIARY_API_KEYS` に呼ぶ側ごとの鍵の SHA-256 を `gui=sha256:
 | GET | `/api/health` | db の種類(`{"dialect": "postgresql"}`) |
 | GET | `/api/ping` | 起きているかだけ(`DIARY_API_KEYS` があっても合言葉なしで通す) |
 
+次の二つは API ではなく画面のサーバーの口で、Bedrock を呼んでから上の `/api/embeddings*` に渡す。
+
+| メソッド | パス | すること |
+| --- | --- | --- |
+| POST | `/api/embeddings/refresh` | 埋め込みの無い・古い日記を一回分(96 件まで)作り直す。`{"refreshed", "remaining"}`。画面が残りの無くなるまで呼ぶ |
+| POST | `/api/diaries/similar` | `{"text"}` に意味の近い日記 |
+
 `/api/ping`・`/api/health`・`/internal/*` 以外は `x-diary-user` が要る(無ければ 401)。他の人の日記・コメント・タグと、まだ届いていない未来の日記は 404。
 
 型を変えたら OpenAPI と TS の型を作り直す。
@@ -139,3 +160,12 @@ API 側は `DIARY_API_KEYS` に呼ぶ側ごとの鍵の SHA-256 を `gui=sha256:
 ```
 (cd gui/web && npm run typecheck && npm run lint && npm test)
 ```
+
+## 似た日記の仕組み
+
+- 本文を Amazon Bedrock の `cohere.embed-v4:0`(東京)で 1024 次元のベクトルにし、表 `diary_embedding`(pgvector)に持つ。日記を消せば一緒に消える
+- 作るのは画面のサーバー(`lib/embedding.ts`)。API の Lambda は外へ出られない VPC の中にいて、そこから Bedrock を呼ぶには NAT か
+  エンドポイントの月額が掛かる。画面のサーバーは VPC の外なので、呼んだ分だけで済む
+- 日記の画面を開いたときと、日記を書いたあとに、足りない分だけを作る。初めて開いたときは全部の日記を作る
+- 比べるときは、その人の日記の平均を引く(`data_access_logic/query/similar_query.py`)
+- 手元の `gui.dev` でも、AWS CLI の既定のプロファイルに `bedrock:InvokeModel` があれば動く。無ければ似た日記が出ないだけで、日記は書ける

@@ -5,7 +5,6 @@ import type { components } from "./openapi";
 export type DiaryRecord = components["schemas"]["DiaryRecord"];
 export type DaySpan = components["schemas"]["DaySpanForm"];
 export type DiarySpan = components["schemas"]["DiarySpan"];
-export type TextTagged = components["schemas"]["TextTagged"];
 export type CommentRecord = components["schemas"]["CommentRecord"];
 export type Imported = components["schemas"]["Imported"];
 export type CsvKind = "diary" | "comment";
@@ -16,10 +15,13 @@ export type OnThisDayYear = components["schemas"]["OnThisDayYear"];
 export type Habit = components["schemas"]["Habit"];
 export type Reminders = components["schemas"]["Reminders"];
 export type ReminderRecord = components["schemas"]["ReminderRecord"];
+export type NearbyDiary = components["schemas"]["NearbyDiary"];
+export type DiaryNote = components["schemas"]["DiaryNote"];
+export type NearbyYear = components["schemas"]["NearbyYear"];
 export type DayCount = components["schemas"]["DayCount"];
 export type DiarySearch = components["schemas"]["DiarySearchForm"];
 export type FoundDiaries = components["schemas"]["FoundDiaries"];
-export type SimilarDiaries = components["schemas"]["SimilarDiaries"];
+export type SimilarDiary = components["schemas"]["SimilarDiary"];
 export type TagRecord = components["schemas"]["TagRecord"];
 export type TagUsage = components["schemas"]["TagUsage"];
 export type DeletedTag = components["schemas"]["DeletedTag"];
@@ -100,10 +102,6 @@ export const setCommentTag = (commentId: number, tagId: number | null) =>
 /** タグを名前の順に、付けた日記・コメントの数と */
 export const listTags = () => api<TagUsage[]>("/api/tags");
 
-/** 本文に `tagIds` のタグのどれかの名前が含まれ、まだタグの無い日記にタグを付ける(付けるタグは日記を書くときと同じ決まり) */
-export const tagDiariesByText = (tagIds: number[]) =>
-  api<TextTagged>("/api/diaries/tag-by-text", { method: "POST", body: JSON.stringify({ tag_ids: tagIds }) });
-
 /** `tagIds` のタグのどれかが、日記か、そのコメントに付いた日記と、本文にその名前が含まれる日記を、コメント付きで新しい順に */
 export const listTaggedDiaries = (tagIds: number[]) =>
   api<DiaryRecord[]>(`/api/diaries/tagged?${new URLSearchParams(tagIds.map((id) => ["tag_id", String(id)]))}`);
@@ -128,6 +126,9 @@ export const listFutureDiaries = () => api<FutureDiaryRecord[]>("/api/future-dia
 export const listOnThisDay = (day: string, aroundDays: number) =>
   api<OnThisDayYear[]>(`/api/on-this-day?${new URLSearchParams({ day, around_days: String(aroundDays) })}`);
 
+/** `day` と同じ月日に近い日記を 6 件ずつ、その年から 3 年分、新しい年から。年の中は時刻の順。それぞれにいちばん似た日記を一件添える */
+export const listNearbyDiaries = (day: string) => api<NearbyYear[]>(`/api/diaries/nearby?${new URLSearchParams({ day })}`);
+
 /** 日ごとの日記の件数と文字数。書いた日だけ */
 export const countDiariesByDay = () => api<DayCount[]>("/api/diary-counts");
 
@@ -149,12 +150,33 @@ export const readDiary = (diaryId: number) => api<DiaryRecord>(`/api/diaries/${d
 export const searchDiaries = (search: DiarySearch, signal?: AbortSignal) =>
   api<FoundDiaries>("/api/diaries/search", { method: "POST", body: JSON.stringify(search), signal });
 
-/** 日記一件に似た日記(元の日記は除く)。似ている順 */
-export const listSimilarDiaries = (diaryId: number) => api<SimilarDiaries>(`/api/diaries/${diaryId}/similar`);
+/** 日記一件に意味の近い日記(元の日記は除く)を、近い順に `limit` 件まで */
+export const listSimilarDiaries = (diaryId: number, limit = 20) =>
+  api<SimilarDiary[]>(`/api/diaries/${diaryId}/similar?${new URLSearchParams({ limit: String(limit) })}`);
 
-/** 文章に似た日記。似ている順 */
+/** 埋め込みの無い・古い日記を、新しいものから一回分だけ作り直す(app/api/embeddings/refresh) */
+export const refreshEmbeddingBatch = () => api<{ refreshed: number; remaining: number }>("/api/embeddings/refresh", { method: "POST" });
+
+let refreshing: Promise<number> | null = null;
+
+/** 埋め込みを残らず作り直し、作り直した数を返す。前の呼び出しが済んでいなければ、それを待つ */
+export function refreshEmbeddings(): Promise<number> {
+  const refreshAll = async () => {
+    let total = 0;
+    for (let left = Infinity; ; ) {
+      const { refreshed, remaining } = await refreshEmbeddingBatch();
+      total += refreshed;
+      if (remaining === 0 || remaining >= left) return total;
+      left = remaining;
+    }
+  };
+  refreshing ??= refreshAll().finally(() => (refreshing = null));
+  return refreshing;
+}
+
+/** 文章に意味の近い日記を、近い順に。文章は画面のサーバーが埋め込む(app/api/diaries/similar) */
 export const searchSimilarDiaries = (text: string, signal?: AbortSignal) =>
-  api<SimilarDiaries>("/api/diaries/similar", { method: "POST", body: JSON.stringify({ text }), signal });
+  api<SimilarDiary[]>("/api/diaries/similar", { method: "POST", body: JSON.stringify({ text }), signal });
 
 export const importCsv = (kind: CsvKind, text: string) =>
   api<Imported>(`/api/csv/${kind}`, { method: "POST", body: JSON.stringify({ text }) });

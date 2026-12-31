@@ -12,6 +12,7 @@ export const T = {
 
   nav: {
     diary: "Diary",
+    board: "Board",
     search: "Search",
     tagSearch: "Tag Search",
     past: "Past Day",
@@ -52,7 +53,10 @@ export const T = {
     save: "Save",
     cancel: "Cancel",
     fromPast: (written: string) => `✉ Sent from ${written}`,
-    openWeek: "Open week",
+    openDay: "Show nearby",
+    openBoard: "Open in board",
+    showMore: "Show more",
+    showLess: "Show less",
   },
 
   search: {
@@ -61,7 +65,7 @@ export const T = {
     wordsPlaceholder: "Words in the diary or its comments",
     from: "From",
     to: "To",
-    hint: "Separate words with a space to find diaries that have all of them. To find diaries on a similar topic, use Similar.",
+    hint: "Separate words with a space to find diaries that have all of them. To find diaries close in meaning, use Similar.",
     reversed: "“From” is after “To”.",
     found: (total: number) => `${total.toLocaleString()} diar${total === 1 ? "y" : "ies"}`,
     none: "No diary has these words.",
@@ -71,14 +75,21 @@ export const T = {
   similar: {
     title: "Similar diaries",
     source: "Diaries similar to this one",
+    sourceOf: (day: string) => `Similar to ${day}`,
     searchLabel: "Find diaries similar to this text",
-    searchPlaceholder: "Type some words or paste a passage",
-    hint: "Or click a diary on any page and choose “Similar diaries”.",
-    found: (total: number) => `${total} similar diar${total === 1 ? "y" : "ies"}`,
-    more: (shown: number, total: number) => `Showing the ${shown} most similar of ${total}.`,
+    searchPlaceholder: "Describe a day, a feeling, or a topic",
+    hint: "Finds diaries close in meaning, even when the words differ. Or click a diary on any page and choose “Similar diaries”.",
+    found: "Most similar first",
     none: "No similar diary.",
-    score: (score: number) => `${Math.round(score * 100)}% match`,
     backToSearch: "Search by text",
+    noteLabel: (day: string) => `Similar diary, ${day}. Show the diaries near it`,
+    textRequired: "Type some text to search with.",
+    unavailable: "Similar diaries are not available now. Try again later.",
+    lookingBack: "Looking for similar diaries",
+    daysLikeThis: "Days like this one",
+    close: "Close",
+    ago: (unit: "day" | "month" | "year", count: number) =>
+      unit === "day" && count === 0 ? "Earlier today" : unit === "day" && count === 1 ? "Yesterday" : `${count} ${unit}${count === 1 ? "" : "s"} ago`,
   },
 
   future: {
@@ -129,7 +140,7 @@ export const T = {
     metrics: { diaries: "Diaries", chars: "Characters" },
     yearTotal: (diaries: number, chars: number) => `${diaries.toLocaleString()} diaries · ${chars.toLocaleString()} chars`,
     cell: (day: string, diaries: number, chars: number) => `${day}: ${diaries} diar${diaries === 1 ? "y" : "ies"}, ${chars.toLocaleString()} chars`,
-    readoutHint: "Hover a day to see its numbers. Click to open its week.",
+    readoutHint: "Hover a day to see its numbers. Click to show the diaries near it.",
     less: "Less",
     more: "More",
     weekdays: ["", "Mon", "", "Wed", "", "Fri", ""],
@@ -172,6 +183,7 @@ export const T = {
     search: "Find or create a tag",
     none: "No tag",
     create: (name: string) => `Create “${name}”`,
+    noneYet: "No tag yet.",
     noTagYet: "No tag yet. Type a name to create one.",
     save: "Save",
     cancel: "Cancel",
@@ -195,7 +207,7 @@ export const T = {
 
   tagSearch: {
     title: "Tag Search",
-    hint: "Choose one or more tags. Lists the diaries that have any of them (on the diary itself or on one of its comments) or mention its name, newest first. Untagged diaries that mention a tag's name get the tag when you search, and so does a new diary.",
+    hint: "Choose one or more tags. Lists the diaries that have any of them (on the diary itself or on one of its comments) or mention its name, newest first.",
     noTagYet: "No tag yet. Press Edit to create one.",
     choose: "Choose a tag to list its diaries.",
     clear: "Clear",
@@ -203,7 +215,6 @@ export const T = {
     done: "Done",
     found: (diaries: number) => `${diaries} diar${diaries === 1 ? "y" : "ies"}`,
     none: "No diary has or mentions these tags.",
-    autoTagged: (diaries: number) => `Tagged ${diaries} diar${diaries === 1 ? "y" : "ies"} that mention${diaries === 1 ? "s" : ""} the tag.`,
   },
 
   comment: {

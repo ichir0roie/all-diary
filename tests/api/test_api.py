@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from data_access_logic.constants import JST
+from data_access_logic.constants import EMBEDDING_MODEL, JST
 from gui.api.app import app
 from tests.legacy_files import LEGACY, OLD_ME, OLD_OTHER
 
@@ -150,6 +150,23 @@ def test_future_diary_to_past(client, book):
     assert response.status_code == 400
 
 
+def test_db_error_does_not_log_text(client, book, caplog):
+    # NUL は PostgreSQL の文字列に入らないので、db に渡すところではじかれる
+    response = client.post("/api/diaries", json={"text": "漏らしてはいけない本文\x00"}, headers=as_user(book.user_id))
+
+    assert response.status_code == 500
+    assert "db がはじいた" in caplog.text
+    assert "漏らしてはいけない本文" not in caplog.text + response.text
+
+
+def test_nearby_diaries(client, book):
+    response = client.get("/api/diaries/nearby", params={"day": "2025-07-02"}, headers=as_user(book.user_id))
+
+    assert response.status_code == 200
+    assert [(year["day"], [near["diary"]["id"] for near in year["diaries"]]) for year in response.json()] == [
+        ("2025-07-02", []), ("2024-07-02", book.diary_ids), ("2023-07-02", [])]
+
+
 def test_on_this_day(client, book):
     response = client.get("/api/on-this-day", params={"day": "2025-07-02", "around_days": 1}, headers=as_user(book.user_id))
 
@@ -180,15 +197,6 @@ def test_search_diaries(client, book):
     assert reversed_days.status_code == 400
 
 
-def test_similar_diaries(client, book):
-    created = client.post("/api/diaries", json={"text": "駅前の本屋に寄った"}, headers=as_user(book.user_id))
-    response = client.post("/api/diaries/similar", json={"text": "駅前の本屋"}, headers=as_user(book.user_id))
-
-    assert response.status_code == 200
-    assert response.json()["total"] == 1
-    assert response.json()["diaries"][0]["diary"]["id"] == created.json()["id"]
-
-
 def test_habit(client, book):
     response = client.get("/api/habit", headers=as_user(book.user_id))
 
@@ -215,15 +223,29 @@ def test_reminders(client, book, monkeypatch):
     assert deleted.json() == {"reminders": 1}
 
 
-def test_similar_to_diary(client, book):
-    source = client.post("/api/diaries", json={"text": "駅前の本屋で文庫本を買った"}, headers=as_user(book.user_id))
-    near = client.post("/api/diaries", json={"text": "駅前の本屋に寄った"}, headers=as_user(book.user_id))
+def test_embeddings(client, book):
+    user = as_user(book.user_id)
+    stale = client.post("/api/embeddings/stale", headers=user).json()
+    near, far = [1.0, *[0.0] * 1023], [0.0, *[0.0] * 1022, 1.0]
+    vectors = {book.diary_ids[0]: near, book.diary_ids[1]: near, book.diary_ids[2]: far}
+    body = {"model": EMBEDDING_MODEL, "embeddings": [
+        {"diary_id": diary["diary_id"], "source_hash": diary["source_hash"], "embedding": vectors[diary["diary_id"]]}
+        for diary in stale["diaries"]]}
 
-    response = client.get(f"/api/diaries/{source.json()['id']}/similar", headers=as_user(book.user_id))
-    other = client.get(f"/api/diaries/{book.other_diary_id}/similar", headers=as_user(book.user_id))
+    stored = client.put("/api/embeddings", json=body, headers=user)
+    short = client.put("/api/embeddings", json={"model": EMBEDDING_MODEL, "embeddings": [
+        {"diary_id": book.diary_ids[0], "source_hash": "", "embedding": [1.0]}]}, headers=user)
+    similar = client.get(f"/api/diaries/{book.diary_ids[0]}/similar", headers=user)
+    limited = client.get(f"/api/diaries/{book.diary_ids[0]}/similar", params={"limit": 0}, headers=user)
+    other = client.get(f"/api/diaries/{book.other_diary_id}/similar", headers=user)
+    found = client.post("/api/embeddings/search", json={"model": EMBEDDING_MODEL, "embedding": far}, headers=user)
+    other_model = client.post("/api/embeddings/search", json={"model": "other", "embedding": far}, headers=user)
 
-    assert [diary["diary"]["id"] for diary in response.json()["diaries"]] == [near.json()["id"]]
-    assert other.status_code == 404
+    assert (stale["total"], stored.json()) == (3, {"stored": 3})
+    assert client.post("/api/embeddings/stale", headers=user).json() == {"total": 0, "diaries": []}
+    assert [diary["diary"]["id"] for diary in similar.json()] == [book.diary_ids[1]]
+    assert [diary["diary"]["id"] for diary in found.json()] == [book.diary_ids[2]]
+    assert (short.status_code, limited.status_code, other.status_code, other_model.status_code) == (422, 422, 404, 400)
 
 
 def test_csv(client, book):
@@ -283,18 +305,6 @@ def test_tags(client, book):
 
     assert deleted.json() == {"id": tag["id"], "diaries": 1, "comments": 1}
     assert (diary["tag"], diary["comments"][0]["tag"]) == (None, None)
-
-
-def test_tag_diaries_by_text(client, book):
-    tag = client.post("/api/tags", json={"name": "月 2 日"}, headers=as_user(book.user_id)).json()
-
-    tagged = client.post("/api/diaries/tag-by-text", json={"tag_ids": [tag["id"]]}, headers=as_user(book.user_id))
-    no_tag = client.post("/api/diaries/tag-by-text", json={"tag_ids": []}, headers=as_user(book.user_id))
-    diary = client.get(f"/api/diaries/{book.diary_ids[1]}", headers=as_user(book.user_id)).json()
-
-    assert (tagged.status_code, tagged.json()) == (200, {"diaries": 1})
-    assert no_tag.status_code == 422
-    assert diary["tag"] == tag
 
 
 def test_taken_tag_name(client, book):

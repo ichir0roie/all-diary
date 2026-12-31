@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Heatmap, { type Metric } from "@/components/Heatmap";
+import Heatmap from "@/components/Heatmap";
 import { countDiariesByDay, type DayCount } from "@/lib/api";
+import type { Metric } from "@/lib/heatmap";
 import { T } from "@/lib/text";
 
 const METRICS: Metric[] = ["diaries", "chars"];

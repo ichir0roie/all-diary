@@ -82,6 +82,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/diaries/nearby": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Nearby Diaries
+         * @description `day` と同じ月日に近い日記を 6 件ずつ、`day` の年から 3 年分、新しい年から。初期画面の表。それぞれに、いちばん似た日記を一件添える。
+         */
+        get: operations["list_nearby_diaries_api_diaries_nearby_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/diaries/tagged": {
         parameters: {
             query?: never;
@@ -96,26 +116,6 @@ export interface paths {
         get: operations["list_tagged_diaries_api_diaries_tagged_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/diaries/tag-by-text": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Tag Diaries By Text
-         * @description 本文に `tag_ids` のタグのどれかの名前が含まれ、まだタグの無い日記にタグを付け、その数を返す。タグで探す画面が、探す前に呼ぶ。
-         */
-        post: operations["tag_diaries_by_text_api_diaries_tag_by_text_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -142,7 +142,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/diaries/similar": {
+    "/api/embeddings/stale": {
         parameters: {
             query?: never;
             header?: never;
@@ -152,10 +152,47 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Search Similar Diaries
-         * @description `text` に似た日記の数と、似ている順の頭の何件か。
+         * List Stale Embeddings
+         * @description 埋め込みを作り直す日記の本文。画面のサーバー(`/api/embeddings/refresh`)が読み、Bedrock で作って下の口で書く。
          */
-        post: operations["search_similar_diaries_api_diaries_similar_post"];
+        post: operations["list_stale_embeddings_api_embeddings_stale_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/embeddings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Store Embeddings */
+        put: operations["store_embeddings_api_embeddings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/embeddings/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search Diaries By Vector
+         * @description ベクトルに意味の近い日記。文章からベクトルを作るのは画面のサーバー(`/api/diaries/similar`)。
+         */
+        post: operations["search_diaries_by_vector_api_embeddings_search_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -294,7 +331,7 @@ export interface paths {
         };
         /**
          * List Similar Diaries
-         * @description 日記一件に似た日記の数と、似ている順の頭の何件か(元の日記は除く)。
+         * @description 日記一件に意味の近い日記を、近い順に(元の日記は除く)。
          */
         get: operations["list_similar_diaries_api_diaries__diary_id__similar_get"];
         put?: never;
@@ -626,6 +663,18 @@ export interface components {
             /** Time */
             time?: string | null;
         };
+        /**
+         * DiaryNote
+         * @description 日記に添える、別の日記の控え。
+         */
+        DiaryNote: {
+            /** Id */
+            id: number;
+            /** Time */
+            time: string;
+            /** Text */
+            text: string;
+        };
         /** DiaryRecord */
         DiaryRecord: {
             /** Id */
@@ -681,6 +730,22 @@ export interface components {
         DiaryUpdateForm: {
             /** Text */
             text: string;
+        };
+        /** EmbeddingForm */
+        EmbeddingForm: {
+            /** Diary Id */
+            diary_id: number;
+            /** Source Hash */
+            source_hash: string;
+            /** Embedding */
+            embedding: number[];
+        };
+        /** EmbeddingsForm */
+        EmbeddingsForm: {
+            /** Model */
+            model: string;
+            /** Embeddings */
+            embeddings: components["schemas"]["EmbeddingForm"][];
         };
         /** FoundDiaries */
         FoundDiaries: {
@@ -776,6 +841,24 @@ export interface components {
             /** Last Time */
             last_time: string;
         };
+        /** NearbyDiary */
+        NearbyDiary: {
+            diary: components["schemas"]["DiaryRecord"];
+            similar: components["schemas"]["DiaryNote"] | null;
+        };
+        /**
+         * NearbyYear
+         * @description ある年の `day` に近い日記。
+         */
+        NearbyYear: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Diaries */
+            diaries: components["schemas"]["NearbyDiary"][];
+        };
         /**
          * OnThisDayYear
          * @description ある年の、同じ月日の前後の日記。
@@ -835,23 +918,35 @@ export interface components {
             /** Reminders */
             reminders: components["schemas"]["ReminderRecord"][];
         };
-        /** SimilarDiaries */
-        SimilarDiaries: {
-            /** Total */
-            total: number;
-            /** Diaries */
-            diaries: components["schemas"]["SimilarDiary"][];
-        };
         /** SimilarDiary */
         SimilarDiary: {
             /** Score */
             score: number;
             diary: components["schemas"]["DiaryRecord"];
         };
-        /** SimilarSearchRequest */
-        SimilarSearchRequest: {
+        /** StaleDiaries */
+        StaleDiaries: {
+            /** Total */
+            total: number;
+            /** Diaries */
+            diaries: components["schemas"]["StaleDiary"][];
+        };
+        /**
+         * StaleDiary
+         * @description 埋め込みが無いか、埋め込んだあとに本文かモデルの変わった日記。
+         */
+        StaleDiary: {
+            /** Diary Id */
+            diary_id: number;
             /** Text */
             text: string;
+            /** Source Hash */
+            source_hash: string;
+        };
+        /** StoredEmbeddings */
+        StoredEmbeddings: {
+            /** Stored */
+            stored: number;
         };
         /**
          * Streak
@@ -884,11 +979,6 @@ export interface components {
             /** Name */
             name: string;
         };
-        /** TagIdsRequest */
-        TagIdsRequest: {
-            /** Tag Ids */
-            tag_ids: number[];
-        };
         /** TagRecord */
         TagRecord: {
             /** Id */
@@ -912,14 +1002,6 @@ export interface components {
             /** Comments */
             comments: number;
         };
-        /**
-         * TextTagged
-         * @description 本文にタグの名前が含まれていたので、タグを付けた日記の数。
-         */
-        TextTagged: {
-            /** Diaries */
-            diaries: number;
-        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -932,6 +1014,18 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VectorSearchForm */
+        VectorSearchForm: {
+            /** Model */
+            model: string;
+            /** Embedding */
+            embedding: number[];
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
         };
     };
     responses: never;
@@ -1088,6 +1182,39 @@ export interface operations {
             };
         };
     };
+    list_nearby_diaries_api_diaries_nearby_get: {
+        parameters: {
+            query: {
+                day: string;
+            };
+            header?: {
+                "x-diary-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NearbyYear"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_tagged_diaries_api_diaries_tagged_get: {
         parameters: {
             query: {
@@ -1108,41 +1235,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiaryRecord"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    tag_diaries_by_text_api_diaries_tag_by_text_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-diary-user"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TagIdsRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TextTagged"];
                 };
             };
             /** @description Validation Error */
@@ -1191,7 +1283,38 @@ export interface operations {
             };
         };
     };
-    search_similar_diaries_api_diaries_similar_post: {
+    list_stale_embeddings_api_embeddings_stale_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-diary-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaleDiaries"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    store_embeddings_api_embeddings_put: {
         parameters: {
             query?: never;
             header?: {
@@ -1202,7 +1325,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SimilarSearchRequest"];
+                "application/json": components["schemas"]["EmbeddingsForm"];
             };
         };
         responses: {
@@ -1212,7 +1335,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimilarDiaries"];
+                    "application/json": components["schemas"]["StoredEmbeddings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_diaries_by_vector_api_embeddings_search_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-diary-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VectorSearchForm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarDiary"][];
                 };
             };
             /** @description Validation Error */
@@ -1533,7 +1691,9 @@ export interface operations {
     };
     list_similar_diaries_api_diaries__diary_id__similar_get: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+            };
             header?: {
                 "x-diary-user"?: string | null;
             };
@@ -1550,7 +1710,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimilarDiaries"];
+                    "application/json": components["schemas"]["SimilarDiary"][];
                 };
             };
             /** @description Validation Error */

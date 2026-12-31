@@ -45,18 +45,33 @@ class OnThisDayYear(Material):
     diaries: list[DiaryRecord]
 
 
+class DiaryNote(Material):
+    """日記に添える、別の日記の控え。"""
+
+    id: int
+    time: JstTime
+    text: str
+
+
+class NearbyDiary(Material):
+    diary: DiaryRecord
+    # この日記にいちばん似た、表に出ていない日記。似たものが無ければ None
+    similar: DiaryNote | None
+
+
+class NearbyYear(Material):
+    """ある年の `day` に近い日記。"""
+
+    day: date
+    diaries: list[NearbyDiary]
+
+
 class DiarySpan(Material):
     """頼まれた日付の範囲(両端を含む)と、その間の日記。"""
 
     start_date: date
     end_date: date
     diaries: list[DiaryRecord]
-
-
-class TextTagged(Material):
-    """本文にタグの名前が含まれていたので、タグを付けた日記の数。"""
-
-    diaries: int
 
 
 class DayCount(Material):
@@ -74,12 +89,24 @@ class FoundDiaries(Material):
 
 
 class SimilarDiary(Material):
-    # 0 から 1。探した文章の言葉(二文字ずつ)のうち、この日記に出てくるものの重みの割合
+    # 意味の近さ。1 が同じ向きで、`similar_query.MIN_SCORE` より近いものだけを出す
     score: float
     diary: DiaryRecord
 
 
-class SimilarDiaries(Material):
-    # 似た日記の数。`diaries` は似ている順の頭の何件か
+class StaleDiary(Material):
+    """埋め込みが無いか、埋め込んだあとに本文かモデルの変わった日記。"""
+
+    diary_id: int
+    text: str
+    source_hash: str
+
+
+class StaleDiaries(Material):
+    # 埋め込みの古い日記の数。`diaries` は新しい順の頭の何件か
     total: int
-    diaries: list[SimilarDiary]
+    diaries: list[StaleDiary]
+
+
+class StoredEmbeddings(Material):
+    stored: int

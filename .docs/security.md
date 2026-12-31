@@ -8,7 +8,8 @@ AWS の構成と建て方は [aws-deploy.md](aws-deploy.md)、CI は [ci-cd.md](
 
 | 守るもの | 重さ | 置き場所 |
 | --- | --- | --- |
-| 日記・コメントの本文 | 最も重い | RDS(db `diary`)だけ。リポジトリ・ログ・CI には出さない。投稿する前の書きかけだけは、書いている端末のブラウザ(localStorage)に置く |
+| 日記・コメントの本文 | 最も重い | RDS(db `diary`)だけ。リポジトリ・ログ・CI には出さない。投稿する前の書きかけだけは、書いている端末のブラウザ(localStorage)に置く。似た日記を探すために、画面のサーバーから Amazon Bedrock へ送る |
+| 日記の埋め込み(ベクトル) | 最も重い(本文の中身を推し量れる) | RDS の表 `diary_embedding` だけ。日記を消せば一緒に消える。ブラウザ・ログには出さない |
 | ログインの手段 | 重い | Cognito(パスワード)と、ブラウザのクッキー(トークン) |
 | AWS への入口 | 重い | 合言葉、RDS のマスターのパスワード、CI のロール |
 | 構築の値(アカウント ID・リソースの ID・関数 URL など) | 秘密ではないが足掛かりになる | SSM の `/diary/*`。リポジトリには書かない([aws-deploy.md](aws-deploy.md#構築ごとの設定)) |
@@ -41,22 +42,24 @@ AWS の構成と建て方は [aws-deploy.md](aws-deploy.md)、CI は [ci-cd.md](
 | 層 | 守り | 置き場所 |
 | --- | --- | --- |
 | ① ブラウザ → 画面 | Cognito にログインするまで中身を出さない。画面からの登録は閉じている | `AuthGate.tsx`・`DiaryAuth` |
-| | route handler がクッキーのトークンの署名を Cognito の公開鍵で確かめ、その人の sub を `x-diary-user` に入れる。ブラウザが付けた `x-diary-user` は流さない | `app/api/[...path]/route.ts` |
+| | route handler がクッキーのトークンの署名を Cognito の公開鍵で確かめ、その人の sub を `x-diary-user` に入れる。ブラウザが付けた `x-diary-user` は流さない | `gui/web/lib/apiServer.ts`(`/api/*` の口が全部ここを通る) |
 | | ブラウザが別のサイトからと告げる要求(`Sec-Fetch-Site` が `cross-site`・`same-site`)は 403 にする(CSRF 除け) | 同上 |
 | | どのページにも、よそへの埋め込みを禁じる・型の推し量りを禁じる・リファラを出さない・HTTPS を強いる見出しを付ける | `next.config.ts` |
-| | ユーザープールの変数が欠けていれば、ビルドを止め、route handler も流さない | `amplify.yml`・`route.ts` |
+| | ユーザープールの変数が欠けていれば、ビルドを止め、route handler も流さない | `amplify.yml`・`apiServer.ts` |
 | ② 画面 → API | 関数 URL は `AWS_IAM`。Amplify の SSR のコンピュートロールの署名が無い要求は、Lambda が起きる前に弾かれる | `DiaryApi` |
 | | その上で合言葉(`x-diary-api-key`)を、ハッシュにして時間の一定な形で比べる | `gui/api/app.py` |
 | | 同時実行を 3 に絞り、呼ぶ側が暴れても費用と db の接続数が膨らまない | `DiaryApi` |
 | 知らせを送る側 → API | 全員の知らせを扱う `/internal/*` は、`reminder` の合言葉だけを通す。`reminder` の合言葉では日記の API(`/api/*`)を呼べない | `gui/api/app.py` |
-| | 画面のサーバーは `/api/*` へしか流さないので、ログインした人もブラウザからは `/internal/*` に届かない | `route.ts` |
+| | 画面のサーバーは `/api/*` へしか流さないので、ログインした人もブラウザからは `/internal/*` に届かない | `apiServer.ts`・`app/api/` |
 | 知らせを送る側 → 外 | 送るのは続いている日数だけで、日記の本文は渡さない。中身は端末の鍵で暗号にし、プッシュサービスにも読めない。届け先は、知っているプッシュサービスのホストしか登録できない | `infra/lambda/reminder`・`data_access_logic/reminder/form.py` |
+| 画面 → Bedrock | HTTPS と SigV4 の署名で送る。モデルは東京のリージョンで動くものを直に指し、よそのリージョンへ回る推論プロファイルは使わない。コンピュートロールに許すのは、この一つのモデルの `bedrock:InvokeModel` だけ | `gui/web/lib/embedding.ts`・`DiaryApi` |
+| | 封をした未来の日記は、届くまで送らない。Bedrock の誤りの応答は、送った文章を含みうるのでログに出さず、番号と種類だけを出す | `list_stale_embeddings.py`・`embedding.ts` |
 | ③ API → db | Lambda は NAT の無い VPC の中。外へ出る道が無い | `DiaryData`・`DiaryApi` |
 | | db のロール `diary_app` は行の読み書きだけ(DDL 無し)。パスワードを持たず IAM 認証で繋ぐ | `infra/sql/diary_app.sql` |
 | | 任意の SQL を受ける口は無い。入口は必ず `user_id` で行を絞る | `data_access_logic/` |
 | | RDS は公開せず、バックアップ 7 日・削除保護 | `DiaryData` |
 | 端末に残る書きかけ | 投稿・サインアウトで消し、別の人がログインして書く欄を開いたとき、前の人の分を見せずに消す。書いてから 7 日たったものも、次に開いたとき消す。サインアウトせずに離れた共用の端末では、それまで残る(ログインのクッキーと同じ) | `gui/web/lib/draft.ts` |
-| 誤りの知らせ | db やドライバの文言・関数 URL は画面に返さず、サーバーのログにだけ出す。ログには本文を出さない | `gui/api/app.py`・`route.ts` |
+| 誤りの知らせ | db やドライバの文言・関数 URL は画面に返さず、サーバーのログにだけ出す。ログには本文を出さない(SQLAlchemy は `hide_parameters`、db がはじいた誤りは種類と SQL の形だけを出す) | `gui/api/app.py`・`apiServer.ts` |
 | CI | ロールは `main` の push だけが引き受けられ、できるのは ECR への push と関数のコードの差し替えだけ。action は SHA で固定し、Dependabot が上げる | `DiaryCi`・`deploy-api.yml` |
 
 ## 公開する前に手で整えること
@@ -78,6 +81,7 @@ AWS:
 - [ ] 使い回す RDS がストレージを暗号化しているか確かめる(`aws rds describe-db-instances --query 'DBInstances[].StorageEncrypted'`。
   暗号化していなければ `cdk synth` も知らせる)
 - [ ] 合言葉は `openssl rand -hex 32` で作り、人に見せたり、どこかに貼ったりしたら替える
+- [ ] Bedrock のモデルの呼び出しのログ(model invocation logging)は切ったままにする。入れると、送った日記の本文が CloudWatch Logs や S3 に残る
 
 コミットの前:
 

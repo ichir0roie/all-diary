@@ -246,6 +246,67 @@
         }
       }
     },
+    "/api/diaries/nearby": {
+      "get": {
+        "summary": "List Nearby Diaries",
+        "description": "`day` と同じ月日に近い日記を 6 件ずつ、`day` の年から 3 年分、新しい年から。初期画面の表。それぞれに、いちばん似た日記を一件添える。",
+        "operationId": "list_nearby_diaries_api_diaries_nearby_get",
+        "parameters": [
+          {
+            "name": "day",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Day"
+            }
+          },
+          {
+            "name": "x-diary-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Diary-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NearbyYear"
+                  },
+                  "title": "Response List Nearby Diaries Api Diaries Nearby Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/diaries/tagged": {
       "get": {
         "summary": "List Tagged Diaries",
@@ -293,63 +354,6 @@
                     "$ref": "#/components/schemas/DiaryRecord"
                   },
                   "title": "Response List Tagged Diaries Api Diaries Tagged Get"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/diaries/tag-by-text": {
-      "post": {
-        "summary": "Tag Diaries By Text",
-        "description": "本文に `tag_ids` のタグのどれかの名前が含まれ、まだタグの無い日記にタグを付け、その数を返す。タグで探す画面が、探す前に呼ぶ。",
-        "operationId": "tag_diaries_by_text_api_diaries_tag_by_text_post",
-        "parameters": [
-          {
-            "name": "x-diary-user",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Diary-User"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TagIdsRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TextTagged"
                 }
               }
             }
@@ -424,11 +428,57 @@
         }
       }
     },
-    "/api/diaries/similar": {
+    "/api/embeddings/stale": {
       "post": {
-        "summary": "Search Similar Diaries",
-        "description": "`text` に似た日記の数と、似ている順の頭の何件か。",
-        "operationId": "search_similar_diaries_api_diaries_similar_post",
+        "summary": "List Stale Embeddings",
+        "description": "埋め込みを作り直す日記の本文。画面のサーバー(`/api/embeddings/refresh`)が読み、Bedrock で作って下の口で書く。",
+        "operationId": "list_stale_embeddings_api_embeddings_stale_post",
+        "parameters": [
+          {
+            "name": "x-diary-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Diary-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaleDiaries"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/embeddings": {
+      "put": {
+        "summary": "Store Embeddings",
+        "operationId": "store_embeddings_api_embeddings_put",
         "parameters": [
           {
             "name": "x-diary-user",
@@ -452,7 +502,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SimilarSearchRequest"
+                "$ref": "#/components/schemas/EmbeddingsForm"
               }
             }
           }
@@ -463,7 +513,68 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SimilarDiaries"
+                  "$ref": "#/components/schemas/StoredEmbeddings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/embeddings/search": {
+      "post": {
+        "summary": "Search Diaries By Vector",
+        "description": "ベクトルに意味の近い日記。文章からベクトルを作るのは画面のサーバー(`/api/diaries/similar`)。",
+        "operationId": "search_diaries_by_vector_api_embeddings_search_post",
+        "parameters": [
+          {
+            "name": "x-diary-user",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Diary-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VectorSearchForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SimilarDiary"
+                  },
+                  "title": "Response Search Diaries By Vector Api Embeddings Search Post"
                 }
               }
             }
@@ -1030,7 +1141,7 @@
     "/api/diaries/{diary_id}/similar": {
       "get": {
         "summary": "List Similar Diaries",
-        "description": "日記一件に似た日記の数と、似ている順の頭の何件か(元の日記は除く)。",
+        "description": "日記一件に意味の近い日記を、近い順に(元の日記は除く)。",
         "operationId": "list_similar_diaries_api_diaries__diary_id__similar_get",
         "parameters": [
           {
@@ -1040,6 +1151,18 @@
             "schema": {
               "type": "integer",
               "title": "Diary Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
             }
           },
           {
@@ -1065,7 +1188,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SimilarDiaries"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SimilarDiary"
+                  },
+                  "title": "Response List Similar Diaries Api Diaries  Diary Id  Similar Get"
                 }
               }
             }
@@ -2317,6 +2444,30 @@
         ],
         "title": "DiaryCreateForm"
       },
+      "DiaryNote": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "time": {
+            "type": "string",
+            "title": "Time"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "time",
+          "text"
+        ],
+        "title": "DiaryNote",
+        "description": "日記に添える、別の日記の控え。"
+      },
       "DiaryRecord": {
         "properties": {
           "id": {
@@ -2475,6 +2626,58 @@
           "text"
         ],
         "title": "DiaryUpdateForm"
+      },
+      "EmbeddingForm": {
+        "properties": {
+          "diary_id": {
+            "type": "integer",
+            "title": "Diary Id"
+          },
+          "source_hash": {
+            "type": "string",
+            "title": "Source Hash"
+          },
+          "embedding": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 1024,
+            "minItems": 1024,
+            "title": "Embedding"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "diary_id",
+          "source_hash",
+          "embedding"
+        ],
+        "title": "EmbeddingForm"
+      },
+      "EmbeddingsForm": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "embeddings": {
+            "items": {
+              "$ref": "#/components/schemas/EmbeddingForm"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Embeddings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "model",
+          "embeddings"
+        ],
+        "title": "EmbeddingsForm"
       },
       "FoundDiaries": {
         "properties": {
@@ -2707,6 +2910,52 @@
         "title": "LegacyUser",
         "description": "以前の db に日記を持つ人一人ぶん。`user_id` は以前の Cognito のユーザーの sub。"
       },
+      "NearbyDiary": {
+        "properties": {
+          "diary": {
+            "$ref": "#/components/schemas/DiaryRecord"
+          },
+          "similar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiaryNote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "diary",
+          "similar"
+        ],
+        "title": "NearbyDiary"
+      },
+      "NearbyYear": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "diaries": {
+            "items": {
+              "$ref": "#/components/schemas/NearbyDiary"
+            },
+            "type": "array",
+            "title": "Diaries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "diaries"
+        ],
+        "title": "NearbyYear",
+        "description": "ある年の `day` に近い日記。"
+      },
       "OnThisDayYear": {
         "properties": {
           "year": {
@@ -2825,27 +3074,6 @@
         ],
         "title": "Reminders"
       },
-      "SimilarDiaries": {
-        "properties": {
-          "total": {
-            "type": "integer",
-            "title": "Total"
-          },
-          "diaries": {
-            "items": {
-              "$ref": "#/components/schemas/SimilarDiary"
-            },
-            "type": "array",
-            "title": "Diaries"
-          }
-        },
-        "type": "object",
-        "required": [
-          "total",
-          "diaries"
-        ],
-        "title": "SimilarDiaries"
-      },
       "SimilarDiary": {
         "properties": {
           "score": {
@@ -2863,18 +3091,63 @@
         ],
         "title": "SimilarDiary"
       },
-      "SimilarSearchRequest": {
+      "StaleDiaries": {
         "properties": {
-          "text": {
-            "type": "string",
-            "title": "Text"
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "diaries": {
+            "items": {
+              "$ref": "#/components/schemas/StaleDiary"
+            },
+            "type": "array",
+            "title": "Diaries"
           }
         },
         "type": "object",
         "required": [
-          "text"
+          "total",
+          "diaries"
         ],
-        "title": "SimilarSearchRequest"
+        "title": "StaleDiaries"
+      },
+      "StaleDiary": {
+        "properties": {
+          "diary_id": {
+            "type": "integer",
+            "title": "Diary Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "source_hash": {
+            "type": "string",
+            "title": "Source Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "diary_id",
+          "text",
+          "source_hash"
+        ],
+        "title": "StaleDiary",
+        "description": "埋め込みが無いか、埋め込んだあとに本文かモデルの変わった日記。"
+      },
+      "StoredEmbeddings": {
+        "properties": {
+          "stored": {
+            "type": "integer",
+            "title": "Stored"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stored"
+        ],
+        "title": "StoredEmbeddings"
       },
       "Streak": {
         "properties": {
@@ -2939,23 +3212,6 @@
         ],
         "title": "TagCreateForm"
       },
-      "TagIdsRequest": {
-        "properties": {
-          "tag_ids": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array",
-            "minItems": 1,
-            "title": "Tag Ids"
-          }
-        },
-        "type": "object",
-        "required": [
-          "tag_ids"
-        ],
-        "title": "TagIdsRequest"
-      },
       "TagRecord": {
         "properties": {
           "id": {
@@ -3012,20 +3268,6 @@
         "title": "TagUsage",
         "description": "タグと、それを付けた日記・コメントの数。"
       },
-      "TextTagged": {
-        "properties": {
-          "diaries": {
-            "type": "integer",
-            "title": "Diaries"
-          }
-        },
-        "type": "object",
-        "required": [
-          "diaries"
-        ],
-        "title": "TextTagged",
-        "description": "本文にタグの名前が含まれていたので、タグを付けた日記の数。"
-      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -3065,6 +3307,37 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VectorSearchForm": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "embedding": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 1024,
+            "minItems": 1024,
+            "title": "Embedding"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 20
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "model",
+          "embedding"
+        ],
+        "title": "VectorSearchForm"
       }
     }
   }

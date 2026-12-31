@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import DiaryCard from "@/components/DiaryCard";
 import TagEditor from "@/components/TagEditor";
-import { listTaggedDiaries, listTags, tagDiariesByText, type DiaryRecord, type TagUsage } from "@/lib/api";
+import { listTaggedDiaries, listTags, type DiaryRecord, type TagUsage } from "@/lib/api";
 import { dayOf } from "@/lib/date";
 import { T } from "@/lib/text";
 
@@ -42,7 +42,7 @@ export default function TagSearch() {
     };
   }, [reload]);
 
-  // 「Open week」から戻ったときに同じタグを出せるよう、選んだタグをアドレスに残す
+  // 「Show nearby」から戻ったときに同じタグを出せるよう、選んだタグをアドレスに残す
   useEffect(() => {
     if (usages === null) return;
     const query = new URLSearchParams(chosenIds.map((id) => ["tag", String(id)])).toString();
@@ -95,19 +95,14 @@ export default function TagSearch() {
   );
 }
 
-/** 選んだタグの日記。読む前に、本文にタグの名前があってタグの無い日記へタグを付ける(並べた日記にそのタグが出るように) */
+/** 選んだタグの日記 */
 function TaggedDiaries({ tagIds }: { tagIds: number[] }) {
   const [diaries, setDiaries] = useState<DiaryRecord[] | null>(null);
-  const [tagged, setTagged] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let current = true;
-    tagDiariesByText(tagIds)
-      .then((result) => {
-        if (current) setTagged(result.diaries);
-        return listTaggedDiaries(tagIds);
-      })
+    listTaggedDiaries(tagIds)
       .then((found) => current && setDiaries(found))
       .catch((e) => current && setError(e.message));
     return () => {
@@ -122,12 +117,11 @@ function TaggedDiaries({ tagIds }: { tagIds: number[] }) {
       {diaries && (
         <>
           <h2>{T.tagSearch.found(diaries.length)}</h2>
-          {tagged > 0 && <div className="status ok">{T.tagSearch.autoTagged(tagged)}</div>}
           {diaries.length === 0 && <div className="empty">{T.tagSearch.none}</div>}
           {diaries.map((diary) => (
             <div key={`${diary.id}-${diary.comments.length}`} className="tag-search-item">
               <div className="meta">
-                <Link href={`/?${new URLSearchParams({ day: dayOf(diary.time) })}`}>{T.diary.openWeek}</Link>
+                <Link href={`/?${new URLSearchParams({ day: dayOf(diary.time) })}`}>{T.diary.openDay}</Link>
               </div>
               <DiaryCard diary={diary} onDeleted={(id) => setDiaries(diaries.filter((other) => other.id !== id))} />
             </div>

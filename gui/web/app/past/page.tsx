@@ -119,7 +119,7 @@ export default function Past() {
         <>
           <h2>
             {T.past.onDay(slashDay(day))}
-            <Link className="open-week" href={`/?${new URLSearchParams({ day })}`}>{T.diary.openWeek}</Link>
+            <Link className="open-day" href={`/?${new URLSearchParams({ day })}`}>{T.diary.openDay}</Link>
           </h2>
           {listError && <div className="status error">{T.cannotReachApi(listError)}</div>}
           {diaries === null && !listError && <div className="status info">{T.loading}</div>}

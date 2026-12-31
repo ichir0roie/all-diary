@@ -132,7 +132,7 @@ export default function DiaryBoard() {
   );
   const resetToNow = useCallback(() => reset(today(), (Date.now() - dayStartMs(today())) / DAY_MS), [reset]);
 
-  // 他の画面から `/?day=YYYY-MM-DD` で開かれたら、その日の正午を基準にする。今はブラウザで開いてから決める(DiaryWeeks と同じ)
+  // 初期画面から `/board?day=YYYY-MM-DD` で開かれたら、その日の正午を基準にする。今はブラウザで開いてから決める(DiaryWeeks と同じ)
   useEffect(() => {
     const day = new URLSearchParams(window.location.search).get("day");
     if (isDay(day)) reset(day, 0.5);

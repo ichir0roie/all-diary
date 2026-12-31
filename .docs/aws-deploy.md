@@ -73,7 +73,7 @@ npx cdk deploy    # 当てる
 | --- | --- |
 | `DiaryData` | 手元の道具とほかのスタックが引く値を、SSM パラメータ `/diary/*` に置く(db のエンドポイント・ポート・db 名・マスターの秘密の ARN、踏み台と EC2 Instance Connect Endpoint の ID) |
 | `DiaryCi` | ECR リポジトリ `diary-api`、GitHub の OIDC プロバイダ、CI のロール `github-all-diary-deploy`([ci-cd.md](ci-cd.md)) |
-| `DiaryApi` | Lambda `diary-api`(VPC の中)・関数 URL・セキュリティグループ・実行ロール・ログの出し先(保存 2 週間)・Amplify の SSR が関数 URL を呼ぶロール。関数 URL は SSM の `/diary/api/function-url` にも出す |
+| `DiaryApi` | Lambda `diary-api`(VPC の中)・関数 URL・セキュリティグループ・実行ロール・ログの出し先(保存 2 週間)・Amplify の SSR が関数 URL と Bedrock の埋め込みのモデルを呼ぶロール。関数 URL は SSM の `/diary/api/function-url` にも出す |
 | `DiaryReminder` | 書いていない日の知らせを送る Lambda `diary-reminder`(VPC の外)と、それを 30 分ごとに起こす EventBridge の規則。知らせの鍵を置いたときだけ建つ(下の「書いていない日の知らせ」) |
 | `DiaryAuth` | 画面のログインに使う Cognito のユーザープール(料金区分 Lite)と、画面用のアプリクライアント。ID は SSM の `/diary/auth/user-pool-id`・`/diary/auth/user-pool-client-id` に出す |
 
@@ -178,6 +178,25 @@ EventBridge(30 分ごと)─▶ Lambda diary-reminder(VPC の外)─関数 URL�
 届かないときは、`diary-reminder` のログを見る(引き取った数・送れた数・プッシュサービスの答えが出る)。やめるときは
 `npx cdk destroy DiaryReminder` のあと、`/diary/push/public-key` を消して `DiaryApi` を deploy する。
 
+## 似た日記(Bedrock)
+
+日記の本文を Amazon Bedrock で埋め込み、意味の近さで比べる(仕組みは [gui/readme.md](../gui/readme.md#似た日記の仕組み))。
+
+```
+ブラウザ ─▶ 画面(Amplify の SSR)─▶ Bedrock(本文 → ベクトル)
+                    └─関数 URL─▶ diary-api ─▶ RDS(ベクトルを置き、比べる)
+```
+
+`diary-api` から呼ばないのは、NAT の無い VPC の中にいて Bedrock に届かないため(NAT かエンドポイントを足すと、使わなくても月額が掛かる)。
+掛かるのは埋め込んだ文字の分だけで、1000 件あまりの日記でも数円。
+
+後から足すときの順(前の手順が済んでいないと、日記の画面が動かないか、似た日記が出ない):
+
+1. 表 `diary_embedding` を足すマイグレーションを当てる([ci-cd.md](ci-cd.md#マイグレーション))
+2. `npx cdk deploy DiaryApi`(Amplify の SSR のコンピュートロールに、このモデルだけの `bedrock:InvokeModel` が付く)
+3. `main` に push する
+4. 日記の画面を開く。前からある日記は、そのとき裏でまとめて埋め込まれる
+
 ## 守り
 
 秘密の置き場所の一覧、公開する前に手で整える設定、残っている課題は [security.md](security.md)。
@@ -197,14 +216,6 @@ EventBridge(30 分ごと)─▶ Lambda diary-reminder(VPC の外)─関数 URL�
 1. `aws ssm put-parameter --name /diary/api-keys/gui --type SecureString --overwrite --value "$(openssl rand -hex 32)"`
 2. `infra` で `npx cdk deploy DiaryApi`。Lambda の環境変数(ハッシュ)が替わり、古い鍵はその時点で通らなくなる
 3. 画面のサーバーは、読んだ鍵を 5 分だけ持つ。それまでの間は 502 になりうる。建て直しは要らない
-
-鍵を環境変数に写していた形(Amplify の `DIARY_API_KEY`、Lambda の `gui=<鍵>`)からは、次の順で移る。どの間も画面は止まらない
-(移る間は、API は平文の `gui=<鍵>` も読み、画面のサーバーは `DIARY_API_KEY` が写してあればそれを使う):
-
-1. `main` に入れる。GitHub Actions が Lambda のコードを、Amplify が画面を建て直す
-2. `infra` で `npx cdk deploy DiaryApi`(Lambda の環境変数がハッシュになり、コンピュートロールが SSM を読めるようになる)
-3. Amplify の環境変数 `DIARY_API_KEY` を消して建て直す(以降は SSM から読む)
-4. 上の手順で鍵を替える(古い鍵が CloudFormation の template の履歴や前のビルドの成果物に残っているため)
 
 ## ローカルとの違い
 

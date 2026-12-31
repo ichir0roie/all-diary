@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type MouseEvent } from "react";
+import Clamp from "@/components/Clamp";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import MarkedText from "@/components/MarkedText";
 import PopupMenu, { type MenuItem } from "@/components/PopupMenu";
@@ -37,11 +38,15 @@ type Props = {
   words?: string[];
   // 消したあと、並べている側が一覧から除く
   onDeleted: (diaryId: number) => void;
+  // 長い日記を決まった高さで切り、ボタンで開く
+  clamp?: boolean;
+  // メニューの「Similar diaries」を並べている側で受ける。無ければ似た日記の画面へ移る
+  onSimilar?: (diary: DiaryRecord) => void;
 };
 
 /** 日記一件とコメント。日記を押すと「コメント・似た日記・タグ・書き直す・消す」、コメントを押すと「タグ・書き直す・消す」のメニューを開く。
  * 書き足し・書き直しはこのカードの中だけで反映する(週を読み直さない) */
-export default function DiaryCard({ diary: initial, words = [], onDeleted }: Props) {
+export default function DiaryCard({ diary: initial, words = [], onDeleted, clamp = false, onSimilar }: Props) {
   const router = useRouter();
   const [diary, setDiary] = useState(initial);
   const [comments, setComments] = useState<CommentRecord[]>(initial.comments);
@@ -58,7 +63,7 @@ export default function DiaryCard({ diary: initial, words = [], onDeleted }: Pro
 
   const diaryItems: MenuItem[] = [
     { label: T.diary.comment, onSelect: () => setDialog({ kind: "comment" }) },
-    { label: T.diary.similar, onSelect: () => router.push(`/similar?${new URLSearchParams({ diary: String(diary.id) })}`) },
+    { label: T.diary.similar, onSelect: () => (onSimilar ? onSimilar(diary) : router.push(`/similar?${new URLSearchParams({ diary: String(diary.id) })}`)) },
     { label: T.tag.menu, onSelect: () => setDialog({ kind: "tagDiary" }) },
     { label: T.diary.edit, onSelect: () => setDialog({ kind: "editDiary" }) },
     { label: T.diary.delete, onSelect: () => setDialog({ kind: "deleteDiary" }), danger: true },
@@ -69,6 +74,25 @@ export default function DiaryCard({ diary: initial, words = [], onDeleted }: Pro
     { label: T.diary.delete, onSelect: () => setDialog({ kind: "deleteComment", comment }), danger: true },
   ];
 
+  const body = (
+    <>
+      <div className="text"><MarkedText text={diary.text} words={words} /></div>
+      {comments.length > 0 && (
+        <ul className="comments">
+          {comments.map((comment) => (
+            <li key={comment.id} onClick={(e) => openMenu(e, commentItems(comment))}>
+              <div className="time">
+                {dateTime(comment.time)}
+                {comment.tag && <TagChip tag={comment.tag} />}
+              </div>
+              <div className="text"><MarkedText text={comment.text} words={words} /></div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+
   return (
     <>
       <article className="diary-card" onClick={(e) => openMenu(e, diaryItems)} title={T.diary.menu}>
@@ -77,20 +101,7 @@ export default function DiaryCard({ diary: initial, words = [], onDeleted }: Pro
           {diary.written_at && <span className="badge">{T.diary.fromPast(dateOnly(diary.written_at))}</span>}
           {diary.tag && <TagChip tag={diary.tag} />}
         </div>
-        <div className="text"><MarkedText text={diary.text} words={words} /></div>
-        {comments.length > 0 && (
-          <ul className="comments">
-            {comments.map((comment) => (
-              <li key={comment.id} onClick={(e) => openMenu(e, commentItems(comment))}>
-                <div className="time">
-                  {dateTime(comment.time)}
-                  {comment.tag && <TagChip tag={comment.tag} />}
-                </div>
-                <div className="text"><MarkedText text={comment.text} words={words} /></div>
-              </li>
-            ))}
-          </ul>
-        )}
+        {clamp ? <Clamp>{body}</Clamp> : body}
       </article>
       {menu && <PopupMenu {...menu} onClose={() => setMenu(null)} />}
       {dialog?.kind === "comment" && (

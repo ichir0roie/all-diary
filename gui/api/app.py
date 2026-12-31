@@ -16,7 +16,7 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DBAPIError, OperationalError
 from sqlalchemy.orm import Session
 
 from data_access_logic.comment.commit_comment import CommitComment
@@ -35,21 +35,24 @@ from data_access_logic.csv_file.record import Imported
 from data_access_logic.diary.commit_diary import CommitDiary
 from data_access_logic.diary.count_diaries_by_day import CountDiariesByDay
 from data_access_logic.diary.delete_diary import DeleteDiary
-from data_access_logic.diary.form import DiaryCreateForm, DiarySearchForm, DiaryUpdateForm, FutureDiaryCreateForm
+from data_access_logic.diary.form import (DiaryCreateForm, DiarySearchForm, DiaryUpdateForm, EmbeddingsForm, FutureDiaryCreateForm,
+                                          VectorSearchForm)
 from data_access_logic.diary.list_diaries import ListDiaries
 from data_access_logic.diary.list_diaries_in_spans import ListDiariesInSpans
 from data_access_logic.diary.list_future_diaries import ListFutureDiaries
+from data_access_logic.diary.list_nearby_diaries import ListNearbyDiaries
 from data_access_logic.diary.list_on_this_day import ListOnThisDay
 from data_access_logic.diary.list_similar_diaries import ListSimilarDiaries
+from data_access_logic.diary.list_stale_embeddings import ListStaleEmbeddings
 from data_access_logic.diary.list_tagged_diaries import ListTaggedDiaries
 from data_access_logic.diary.read_diary import ReadDiary
 from data_access_logic.diary.record import (DayCount, DeletedDiary, DiaryRecord, DiarySpan, FoundDiaries,
-                                            FutureDiaryRecord, OnThisDayYear, SimilarDiaries, TextTagged)
+                                            FutureDiaryRecord, NearbyYear, OnThisDayYear, SimilarDiary, StaleDiaries, StoredEmbeddings)
 from data_access_logic.diary.search_diaries import SearchDiaries
-from data_access_logic.diary.search_similar_diaries import SearchSimilarDiaries
+from data_access_logic.diary.search_diaries_by_vector import SearchDiariesByVector
 from data_access_logic.diary.send_future_diary import SendFutureDiary
 from data_access_logic.diary.set_diary_tag import SetDiaryTag
-from data_access_logic.diary.tag_diaries_by_text import TagDiariesByText
+from data_access_logic.diary.store_embeddings import StoreEmbeddings
 from data_access_logic.diary.update_diary import UpdateDiary
 from data_access_logic.entrypoint import UnknownRecordError
 from data_access_logic.habit.read_habit import ReadHabit
@@ -72,8 +75,7 @@ from data_access_logic.tag.list_tags import ListTags
 from data_access_logic.tag.record import DeletedTag, TagRecord, TagUsage
 from data_access_logic.tag.update_tag import UpdateTag
 from db.schema import engine, get_env_session
-from gui.api.models import (FILE_BODY, CsvImportRequest, CsvKind, DiarySpansRequest, EndpointsRequest, Health, Reminders,
-                            SimilarSearchRequest, TagIdsRequest)
+from gui.api.models import (FILE_BODY, CsvImportRequest, CsvKind, DiarySpansRequest, EndpointsRequest, Health, Reminders)
 from gui.api.user import user_id_dep
 
 logger = logging.getLogger(__name__)
@@ -165,6 +167,13 @@ async def _db_unreachable(_request: Request, error: OperationalError):
     return JSONResponse(status_code=503, content={"detail": "db に繋げない"})
 
 
+@app.exception_handler(DBAPIError)
+async def _db_refused(_request: Request, error: DBAPIError):
+    # PostgreSQL の文言は、はじいた行の中身(日記の本文)を含むことがあるので、ログにも画面にも出さない
+    logger.error(f"db がはじいた: {type(error.orig).__name__} sqlstate={getattr(error.orig, 'sqlstate', None)} {error.statement}")
+    return JSONResponse(status_code=500, content={"detail": "db の処理に失敗した"})
+
+
 @app.get("/api/ping")
 def ping() -> dict[str, bool]:
     return {"ok": True}
@@ -187,17 +196,16 @@ def list_diaries_in_spans(request: DiarySpansRequest, user_id: UserId, s: Db) ->
     return ListDiariesInSpans(user_id, request.spans).execute(s)
 
 
+@app.get("/api/diaries/nearby", response_model=list[NearbyYear])
+def list_nearby_diaries(day: date, user_id: UserId, s: Db) -> list[NearbyYear]:
+    """`day` と同じ月日に近い日記を 6 件ずつ、`day` の年から 3 年分、新しい年から。初期画面の表。それぞれに、いちばん似た日記を一件添える。"""
+    return ListNearbyDiaries(user_id, day).execute(s)
+
+
 @app.get("/api/diaries/tagged", response_model=list[DiaryRecord])
 def list_tagged_diaries(user_id: UserId, s: Db, tag_id: Annotated[list[int], Query(min_length=1)]) -> list[DiaryRecord]:
     """`tag_id`(いくつでも)のどれかが、日記か、そのコメントに付いた日記と、本文にその名前が含まれる日記を、コメント付きで新しい順に。"""
     return ListTaggedDiaries(user_id, tag_id).execute(s)
-
-
-@app.post("/api/diaries/tag-by-text", response_model=TextTagged)
-def tag_diaries_by_text(request: TagIdsRequest, user_id: UserId, s: Db) -> TextTagged:
-    """本文に `tag_ids` のタグのどれかの名前が含まれ、まだタグの無い日記にタグを付け、その数を返す。タグで探す画面が、探す前に呼ぶ。"""
-    with s.begin():
-        return TagDiariesByText(user_id, request.tag_ids).execute(s)
 
 
 @app.post("/api/diaries/search", response_model=FoundDiaries)
@@ -206,10 +214,22 @@ def search_diaries(search: DiarySearchForm, user_id: UserId, s: Db) -> FoundDiar
     return SearchDiaries(user_id, search).execute(s)
 
 
-@app.post("/api/diaries/similar", response_model=SimilarDiaries)
-def search_similar_diaries(request: SimilarSearchRequest, user_id: UserId, s: Db) -> SimilarDiaries:
-    """`text` に似た日記の数と、似ている順の頭の何件か。"""
-    return SearchSimilarDiaries(user_id, request.text).execute(s)
+@app.post("/api/embeddings/stale", response_model=StaleDiaries)
+def list_stale_embeddings(user_id: UserId, s: Db) -> StaleDiaries:
+    """埋め込みを作り直す日記の本文。画面のサーバー(`/api/embeddings/refresh`)が読み、Bedrock で作って下の口で書く。"""
+    return ListStaleEmbeddings(user_id).execute(s)
+
+
+@app.put("/api/embeddings", response_model=StoredEmbeddings)
+def store_embeddings(embeddings: EmbeddingsForm, user_id: UserId, s: Db) -> StoredEmbeddings:
+    with s.begin():
+        return StoreEmbeddings(user_id, embeddings).execute(s)
+
+
+@app.post("/api/embeddings/search", response_model=list[SimilarDiary])
+def search_diaries_by_vector(search: VectorSearchForm, user_id: UserId, s: Db) -> list[SimilarDiary]:
+    """ベクトルに意味の近い日記。文章からベクトルを作るのは画面のサーバー(`/api/diaries/similar`)。"""
+    return SearchDiariesByVector(user_id, search).execute(s)
 
 
 @app.get("/api/on-this-day", response_model=list[OnThisDayYear])
@@ -275,10 +295,10 @@ def set_diary_tag(diary_id: int, tag: TagChoiceForm, user_id: UserId, s: Db) -> 
         return SetDiaryTag(user_id, diary_id, tag).execute(s)
 
 
-@app.get("/api/diaries/{diary_id}/similar", response_model=SimilarDiaries)
-def list_similar_diaries(diary_id: int, user_id: UserId, s: Db) -> SimilarDiaries:
-    """日記一件に似た日記の数と、似ている順の頭の何件か(元の日記は除く)。"""
-    return ListSimilarDiaries(user_id, diary_id).execute(s)
+@app.get("/api/diaries/{diary_id}/similar", response_model=list[SimilarDiary])
+def list_similar_diaries(diary_id: int, user_id: UserId, s: Db, limit: Annotated[int, Query(ge=1, le=100)] = 20) -> list[SimilarDiary]:
+    """日記一件に意味の近い日記を、近い順に(元の日記は除く)。"""
+    return ListSimilarDiaries(user_id, diary_id, limit).execute(s)
 
 
 @app.get("/api/diaries/{diary_id}/comments", response_model=list[CommentRecord])

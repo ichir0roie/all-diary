@@ -11,7 +11,7 @@ const YEAR_COUNT = 3;
 // 今日より少し先まで入れておくと、書いたばかりの日記が週の真ん中より下に来ず、読み返しやすい
 const DAYS_AHEAD = 3;
 
-/** 同じ時期の一週間を、今年・去年・一昨年と横に並べて読み比べる。狭い画面の日記の画面と、ナビに出さない `/week` で使う */
+/** 同じ時期の一週間を、今年・去年・一昨年と横に並べて読み比べる。狭い画面の盤(`/board`)と、ナビに出さない `/week` で使う */
 export default function DiaryWeeks() {
   const [yearOffset, setYearOffset] = useState(0);
   const [dayOffset, setDayOffset] = useState(DAYS_AHEAD);
@@ -19,7 +19,7 @@ export default function DiaryWeeks() {
   // next build が書き出す HTML に建てた日の日付が残らないよう、今日はブラウザで開いてから決める
   const [baseDay, setBaseDay] = useState<string | null>(null);
 
-  // 他の画面(同じ日・ヒートマップ・似た日記)から `/?day=YYYY-MM-DD` で開かれたら、その日の週を出す
+  // 初期画面から `/board?day=YYYY-MM-DD` で開かれたら、その日の週を出す
   useEffect(() => {
     const day = new URLSearchParams(window.location.search).get("day");
     setBaseDay(isDay(day) ? day : today());

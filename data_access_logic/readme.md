@@ -60,17 +60,19 @@ API でも `/internal/*` に分けて置き、送る側の合言葉だけを通�
 | 「この期間の日記」「先週の日記を見せて」 | `diary.list_diaries.ListDiaries(user_id, start_date=None, end_date=None)`。日本時間の日付で、両端を含む。コメント付きで時刻の順に返す。省いた端は限らない |
 | 「この期間とこの期間の日記」「毎年の今週の日記」 | `diary.list_diaries_in_spans.ListDiariesInSpans(user_id, [DaySpanForm(start_date=…, end_date=…), …])`。範囲(日本時間の日付で両端を含む。100 個まで)ごとに `{"start_date", "end_date", "diaries"}` を頼んだ順に返す。範囲が重なれば、その日記はどちらにも入る。一度の問い合わせで読む |
 | 「この日記を見せて」 | `diary.read_diary.ReadDiary(user_id, diary_id)`。コメント付き |
-| 「日記を書いて」「日記を足して」 | `diary.commit_diary.CommitDiary(user_id, DiaryCreateForm(text=…, time=None))`。`time` を省けば今の時刻。本文に自分のタグの名前が含まれていれば、そのタグを付ける(いくつも当てはまれば名前の長いもの) |
+| 「日記を書いて」「日記を足して」 | `diary.commit_diary.CommitDiary(user_id, DiaryCreateForm(text=…, time=None))`。`time` を省けば今の時刻 |
 | 「この日記を書き直して」 | `diary.update_diary.UpdateDiary(user_id, diary_id, DiaryUpdateForm(text=…))`。本文だけを変え、時刻は変えない |
 | 「この日記を消して」 | `diary.delete_diary.DeleteDiary(user_id, diary_id)`。付いたコメントごと消す。`{"id", "comments": 消したコメントの数}` を返す |
 | 「未来の自分へ日記を送って」 | `diary.send_future_diary.SendFutureDiary(user_id, FutureDiaryCreateForm(text=…, deliver_on=date(…)))`。`deliver_on`(明日より後)の日本時間 0 時を `time` に、今を `written_at` に入れる。届くまでは封をし、どの入口も読まない・書き直さない・コメントを足さない(`common_query.delivered` / `own_diary`) |
 | 「まだ届いていない日記は?」 | `diary.list_future_diaries.ListFutureDiaries(user_id)`。届く時刻と書いた時刻だけ(本文は返さない) |
+| 「今頃の日記を何年分か」「この日に近い日記」 | `diary.list_nearby_diaries.ListNearbyDiaries(user_id, day, years=3, per_year=6)`。`day` と同じ月日に近い日記を、`day` の年から `years` 年分、年ごとに `per_year` 件ずつ、新しい年から `[{"day", "diaries": [{"diary", "similar"}]}]` で返す(年の中は時刻の順)。`similar` は、いちばん似た日記の控え(`{"id", "time", "text"}`)で、ここに並ばない日記から選び、似たものが無ければ null。日記の無い日は飛ばして次に近いものを取り、前後半年より遠くへは探しに行かない |
 | 「◯年前の今日の日記」「毎年のこの日」 | `diary.list_on_this_day.ListOnThisDay(user_id, day, around_days=0)`。`day` と同じ月日の前後 `around_days` 日(30 まで)の日記を、書き始めた年から `day` の年まで、新しい年から年ごとに返す。日記の無い年も空で返す。2 月 29 日はうるう年でない年では 2 月 28 日 |
 | 「何日続けて書いている?」「最長で何日?」 | `habit.read_habit.ReadHabit(user_id)`。今続いている日数(今日まだ書いていなければ昨日まで)・いちばん長く続いた期間・書いた日の数と、この 6 週間で書いた日。未来へ送った日記は書いた日に、書き足した過去の日記はその日記の日に数える。本文は返さない |
 | 「日ごとに何件書いた?」 | `diary.count_diaries_by_day.CountDiariesByDay(user_id, start_date=None, end_date=None)`。日本時間の暦の日ごとの件数と文字数。書いた日だけ。本文は返さない |
 | 「◯◯と書いた日記を探して」「去年の夏に△△のことを書いた日記」 | `diary.search_diaries.SearchDiaries(user_id, DiarySearchForm(words=…, start_date=None, end_date=None, limit=50))`。空白で区切った言葉のどれもが、本文かコメントに(打ったとおりに)含まれる日記を、新しい順に返す。期間は日記の日付(日本時間で両端を含む)。`{"total", "diaries"}` を返す |
-| 「この日記に似た日記」 | `diary.list_similar_diaries.ListSimilarDiaries(user_id, diary_id, limit=50)`。その日記の本文で `SearchSimilarDiaries` を回し、元の日記は除く。他の人の日記・まだ届いていない日記は `UnknownRecordError` |
-| 「この文章に似た日記」 | `diary.search_similar_diaries.SearchSimilarDiaries(user_id, text, limit=50, exclude_diary_id=None)`。文章を二文字の組に切り(ひらがなだけの組・句読点をまたぐ組は捨てる)、その人の日記にどれだけ出るかで重みを付けて、重みの 3 割以上が出てくる日記を似ているとする。`{"total", "diaries": [{"score", "diary"}]}` を似ている順に返す |
+| 「この日記に似た日記」 | `diary.list_similar_diaries.ListSimilarDiaries(user_id, diary_id, limit=20)`。意味の近い日記を `[{"score", "diary"}]` で近い順に返し、元の日記は除く。言葉が違っても話が近ければ出る。元の日記にまだ埋め込みが無ければ空(画面の日記のページを開くと作られる)。比べ方は `query/similar_query.py`。他の人の日記・まだ届いていない日記は `UnknownRecordError` |
+| 「この文章に似た日記」 | `diary.search_diaries_by_vector.SearchDiariesByVector(user_id, VectorSearchForm(model=…, embedding=…, limit=20))`。文章を埋め込んだベクトルを渡す。ベクトルを作るのは画面のサーバー(`gui/web/lib/embedding.ts`)なので、文章から探すなら画面の Similar を使う |
+| (画面のサーバー用)埋め込みを作り直す | `diary.list_stale_embeddings.ListStaleEmbeddings(user_id, limit=96)` が、埋め込みが無いか古い日記の本文を新しい順に返し、`diary.store_embeddings.StoreEmbeddings(user_id, EmbeddingsForm(model=…, embeddings=[…]))` が作ったベクトルを書く。本文を書く入口は、埋め込みを気にしなくてよい(本文のハッシュが食い違えば古いとみなす) |
 | 「この日記のコメント」 | `comment.list_comments.ListComments(user_id, diary_id)` |
 | 「このコメントを見せて」 | `comment.read_comment.ReadComment(user_id, comment_id)` |
 | 「このコメントを書き直して」 | `comment.update_comment.UpdateComment(user_id, comment_id, CommentUpdateForm(text=…))`。時刻は変えない |
@@ -81,7 +83,6 @@ API でも `/internal/*` に分けて置き、送る側の合言葉だけを通�
 | 「このタグの名前を変えて」 | `tag.update_tag.UpdateTag(user_id, tag_id, TagUpdateForm(name=…))`。付けた日記・コメントはそのまま |
 | 「このタグを消して」 | `tag.delete_tag.DeleteTag(user_id, tag_id)`。付いていた日記・コメントは消さず、タグ無し(`tag_id` が NULL)に戻す。`{"id", "diaries", "comments"}`(タグを外した数)を返す |
 | 「このタグの日記」「◯◯か△△のタグが付いた日記を見せて」 | `diary.list_tagged_diaries.ListTaggedDiaries(user_id, tag_ids)`。`tag_ids` のタグのどれか(OR)が、日記か、そのコメントのどれかに付いた日記と、本文にそのタグの名前が含まれる日記を、コメント付きで新しい順に返す。他の人のタグが混ざれば `UnknownRecordError` |
-| 「本文にこのタグの名前がある日記にタグを付けて」 | `diary.tag_diaries_by_text.TagDiariesByText(user_id, tag_ids)`。本文に `tag_ids` のタグのどれかの名前が含まれ、まだタグの無い日記に、`CommitDiary` と同じ決まり(本文に名前が含まれる自分のタグのうち名前の長いもの)でタグを付ける。タグの付いた日記・まだ届いていない日記は変えない。`{"diaries": 付けた数}` を返す |
 | 「この日記にタグを付けて」「タグを外して」 | `diary.set_diary_tag.SetDiaryTag(user_id, diary_id, TagChoiceForm(tag_id=…))`。日記に付くタグは一つ。`tag_id=None` で外す。自分のタグだけ付けられる。まだ届いていない日記には付けられない |
 | 「このコメントにタグを付けて」 | `comment.set_comment_tag.SetCommentTag(user_id, comment_id, TagChoiceForm(tag_id=…))`。決まりは `SetDiaryTag` と同じ |
 | 「書いていない日の知らせはどの端末に付いている?」 | `reminder.list_reminders.ListReminders(user_id)`。端末(ブラウザの購読)ごとの届け先と時刻 |

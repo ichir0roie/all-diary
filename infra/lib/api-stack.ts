@@ -7,7 +7,7 @@ import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as logs from "aws-cdk-lib/aws-logs";
 import * as ssm from "aws-cdk-lib/aws-ssm";
 import type { Construct } from "constructs";
-import { api, apiKeyParameter, appDatabaseUser, databaseName, parameterPrefix, readParameter } from "./config.js";
+import { api, apiKeyParameter, appDatabaseUser, databaseName, embedding, parameterPrefix, readParameter } from "./config.js";
 import type { DiaryData } from "./data-stack.js";
 
 interface DiaryApiStackProps extends StackProps {
@@ -95,6 +95,11 @@ export class DiaryApiStack extends Stack {
     amplifyComputeRole.addToPolicy(new iam.PolicyStatement({
       actions: ["ssm:GetParameter"],
       resources: [`arn:aws:ssm:${this.region}:${this.account}:parameter${apiKeyParameter("gui")}`],
+    }));
+    // 関数は NAT の無い VPC にいて Bedrock に届かないので、日記の埋め込みは VPC の外の画面のサーバーが作って関数に渡す
+    amplifyComputeRole.addToPolicy(new iam.PolicyStatement({
+      actions: ["bedrock:InvokeModel"],
+      resources: [`arn:aws:bedrock:${this.region}::foundation-model/${embedding.modelId}`],
     }));
 
     new ssm.StringParameter(this, "FunctionUrlParameter", {

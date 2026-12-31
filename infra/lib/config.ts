@@ -76,6 +76,9 @@ export const api = {
   imageTag: "main",
 };
 
+// 日記の埋め込みを作る Bedrock のモデル。画面のサーバー(gui/web/lib/embedding.ts)が呼び、API(data_access_logic/constants.py)が同じ名前を確かめる
+export const embedding = { modelId: "cohere.embed-v4:0" };
+
 // 合言葉(API の x-diary-api-key)の本体の置き場所。reminder は知らせを送る側(DiaryReminder)のもの
 export function apiKeyParameter(caller: "gui" | "reminder"): string {
   return `${parameterPrefix}/api-keys/${caller}`;

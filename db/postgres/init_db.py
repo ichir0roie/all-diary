@@ -35,7 +35,7 @@ def main(argv: list[str] | None = None) -> None:
 
     from alembic import command
     from alembic.config import Config
-    from sqlalchemy import inspect
+    from sqlalchemy import inspect, text
     from sqlalchemy.engine import make_url
 
     from data_access_logic.logs import configure_logging
@@ -55,6 +55,7 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(f"表が既にある({', '.join(existing)})。空の db にだけ作る")
 
     with engine.begin() as conn:
+        conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         Base.metadata.create_all(conn)
 
     alembic_ini = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "alembic", "alembic.ini")

@@ -4,9 +4,43 @@ from __future__ import annotations
 import os
 from datetime import date, datetime, time
 
-from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, Index, Integer, String, Time, UniqueConstraint, create_engine
+from sqlalchemy import (BigInteger, Date, DateTime, ForeignKey, Index, Integer, String, Time, UniqueConstraint, cast,
+                        create_engine)
+from sqlalchemy.dialects.postgresql.base import ischema_names
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, declared_attr, mapped_column, relationship
+from sqlalchemy.types import UserDefinedType
+
+
+class VectorType(UserDefinedType):
+    """pgvector の `vector(次元)`。python では float の list で持ち、db とは `[0.1,0.2]` の文字列の形で受け渡す。"""
+
+    # pgvector の python パッケージは numpy を引き込み、API(Lambda)のイメージを太らせるので使わない
+    cache_ok = True
+
+    def __init__(self, dimensions: int | None = None):
+        self.dimensions = dimensions
+
+    def get_col_spec(self, **kw):
+        return "vector" if self.dimensions is None else f"vector({self.dimensions})"
+
+    def bind_expression(self, bindvalue):
+        # 文字列のまま渡すと text として扱われ、ベクトルの演算子が見つからない
+        return cast(bindvalue, self)
+
+    def bind_processor(self, dialect):
+        def process(value):
+            return None if value is None else "[" + ",".join(repr(float(x)) for x in value) + "]"
+        return process
+
+    def result_processor(self, dialect, coltype):
+        def process(value):
+            return None if value is None else [float(x) for x in value[1:-1].split(",")]
+        return process
+
+
+# 表を読み取る側(alembic の autogenerate)にも vector の列を型として読ませる
+ischema_names["vector"] = VectorType
 
 
 class Base(DeclarativeBase):
@@ -77,6 +111,28 @@ class Comment(Post):
     __table_args__ = (Index("ix_comment_diary_id", "diary_id"), Index("ix_comment_tag_id", "tag_id"))
 
 
+# 埋め込みのモデルに頼む次元。画面のサーバー(gui/web/lib/embedding.ts)が作るベクトルもこの長さにする
+EMBEDDING_DIMENSIONS = 1024
+
+
+class DiaryEmbedding(Base):
+    """日記の本文を、意味の近さで比べるために埋め込んだベクトル。日記ごとに一行で、日記を消せば一緒に消える。
+
+    `source_hash` は埋め込んだ本文の sha256。今の本文と食い違うか、モデルが違うか、行が無ければ古いとみなして作り直す
+    (どこから本文を書いても、書く側に作り直しを任せずに済む)。ベクトルから本文の中身を推し量れるので、本文と同じに守り、画面へは返さない。
+    """
+
+    __tablename__ = "diary_embedding"
+
+    diary_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("diary.id", ondelete="CASCADE"), nullable=False, comment="埋め込んだ日記", sort_order=10)
+    model: Mapped[str] = mapped_column(String, nullable=False, comment="埋め込んだモデル", sort_order=20)
+    source_hash: Mapped[str] = mapped_column(String, nullable=False, comment="埋め込んだ本文の sha256(16 進)", sort_order=30)
+    embedding: Mapped[list[float]] = mapped_column(VectorType(EMBEDDING_DIMENSIONS), nullable=False, sort_order=40)
+
+    __table_args__ = (UniqueConstraint("diary_id", name="uq_diary_embedding_diary_id"),)
+
+
 class Reminder(Base):
     """今日まだ日記を書いていないときに、端末へ出す知らせ。端末(ブラウザの購読。PushSubscription)ごとに一行。"""
 
@@ -111,9 +167,10 @@ def database_url() -> str:
 
 def make_url_engine(url: str, iam_auth: bool = False):
     if make_url(url).get_backend_name() == "sqlite":
-        return create_engine(url)
+        return create_engine(url, hide_parameters=True)
+    # hide_parameters: 渡した値(日記の本文)が、誤りの文言からログに出ないようにする
     # Lambda は凍結をはさんで接続を使い回し、手元の転送は 1 時間で張り直すので、切れた接続を使う前に確かめる
-    engine = create_engine(url, pool_pre_ping=True, pool_recycle=300)
+    engine = create_engine(url, pool_pre_ping=True, pool_recycle=300, hide_parameters=True)
     if iam_auth:
         _use_iam_auth_token(engine)
     return engine

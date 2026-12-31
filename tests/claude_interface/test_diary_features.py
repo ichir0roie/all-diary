@@ -1,4 +1,4 @@
-"""日記を書き直す・消す・未来へ送る・読み返す(同じ月日・日ごとの数・似た日記)入口。"""
+"""日記を書き直す・消す・未来へ送る・読み返す(同じ月日・日ごとの数)入口。"""
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -12,11 +12,10 @@ from data_access_logic.diary.form import DaySpanForm, DiarySearchForm, DiaryUpda
 from data_access_logic.diary.list_diaries import ListDiaries
 from data_access_logic.diary.list_diaries_in_spans import ListDiariesInSpans
 from data_access_logic.diary.list_future_diaries import ListFutureDiaries
+from data_access_logic.diary.list_nearby_diaries import ListNearbyDiaries
 from data_access_logic.diary.list_on_this_day import ListOnThisDay, same_day_in
-from data_access_logic.diary.list_similar_diaries import ListSimilarDiaries
 from data_access_logic.diary.read_diary import ReadDiary
 from data_access_logic.diary.search_diaries import SearchDiaries
-from data_access_logic.diary.search_similar_diaries import SearchSimilarDiaries, grams
 from data_access_logic.diary.send_future_diary import SendFutureDiary
 from data_access_logic.diary.update_diary import UpdateDiary
 from data_access_logic.entrypoint import UnknownRecordError
@@ -179,50 +178,6 @@ def test_search_diaries_hides_sealed_diary(shown, book):
     assert shown(SearchDiaries(book.user_id, DiarySearchForm(words="本屋")))["total"] == 0
 
 
-def test_grams():
-    assert grams("した。駅前の本屋") == ["駅前", "前の", "の本", "本屋"]
-    assert grams("ABC") == ["ab", "bc"]
-    assert grams("ですね、そうです") == []
-
-
-def test_search_similar_diaries(shown, book):
-    near, close, _ = add_diaries(
-        book.user_id, (datetime(2023, 5, 1, 21, 0, tzinfo=JST), "駅前の本屋で文庫本を二冊買った。"),
-        (datetime(2023, 5, 2, 21, 0, tzinfo=JST), "仕事帰りに駅前の本屋に寄った。"),
-        (datetime(2023, 5, 3, 21, 0, tzinfo=JST), "カレーを作りすぎた。"))
-
-    result = shown(SearchSimilarDiaries(book.user_id, "今日も駅前の本屋で文庫本を探した"))
-
-    assert result["total"] == 2
-    assert [diary["diary"]["id"] for diary in result["diaries"]] == [near, close]
-    assert 0 < result["diaries"][1]["score"] < result["diaries"][0]["score"] <= 1
-    assert SearchSimilarDiaries(book.user_id, "ですね").run() == {"total": 0, "diaries": []}
-    assert SearchSimilarDiaries(book.other_user_id, "駅前の本屋").run() == {"total": 0, "diaries": []}
-
-
-
-def test_list_similar_diaries(shown, book):
-    source, near, _ = add_diaries(
-        book.user_id, (datetime(2023, 5, 1, 21, 0, tzinfo=JST), "駅前の本屋で文庫本を二冊買った。"),
-        (datetime(2023, 5, 2, 21, 0, tzinfo=JST), "仕事帰りに駅前の本屋に寄った。"),
-        (datetime(2023, 5, 3, 21, 0, tzinfo=JST), "カレーを作りすぎた。"))
-
-    result = shown(ListSimilarDiaries(book.user_id, source))
-
-    # 元の日記は、いちばん似ていても出さない
-    assert [diary["diary"]["id"] for diary in result["diaries"]] == [near]
-    assert result["total"] == 1
-
-
-def test_list_similar_to_unreadable_diary(shown, book):
-    deliver_on = (datetime.now(JST) + timedelta(days=10)).date()
-    sealed = shown(SendFutureDiary(book.user_id, FutureDiaryCreateForm(text="封をした日記", deliver_on=deliver_on)))
-
-    for diary_id in (book.other_diary_id, sealed["id"]):
-        with pytest.raises(UnknownRecordError):
-            ListSimilarDiaries(book.user_id, diary_id).run()
-
-
 def test_list_diaries_in_spans(shown, book):
     add_diaries(book.user_id, (datetime(2023, 7, 2, 7, 0, tzinfo=JST), "一年前の同じ日"))
     spans = [DaySpanForm(start_date=date(2024, 7, 2), end_date=date(2024, 7, 3)),
@@ -242,3 +197,33 @@ def test_list_diaries_in_spans(shown, book):
 def test_list_diaries_in_spans_rejects_reversed_span(book):
     with pytest.raises(ValueError, match="end_date"):
         ListDiariesInSpans(book.user_id, [DaySpanForm(start_date=date(2024, 7, 3), end_date=date(2024, 7, 1))])
+
+
+def test_list_nearby_diaries(shown, book):
+    def at(year: int, month: int, day: int) -> datetime:
+        return datetime(year, month, day, 21, 0, tzinfo=JST)
+
+    # 2025 年は空いた日を飛ばして前後の近いものから。2023 年は半年先までは取り、それより遠いものは取らない
+    far, *_ = add_diaries(book.user_id, (at(2025, 5, 1), "遠い"), (at(2025, 6, 20), "前"),
+                           (at(2025, 7, 2), "当日"), (at(2025, 7, 20), "後"))
+    add_diaries(book.user_id, (at(2023, 12, 31), "2023 年の半年後"), (at(2022, 12, 30), "2023 年の半年より前"))
+    add_diaries(book.user_id, (at(2025, 7, 1), "届いた日記"), written_at=at(2025, 6, 1))
+
+    years = shown(ListNearbyDiaries(book.user_id, date(2025, 7, 2), years=3, per_year=4))
+
+    assert [year["day"] for year in years] == ["2025-07-02", "2024-07-02", "2023-07-02"]
+    assert [near["diary"]["text"] for near in years[0]["diaries"]] == ["前", "届いた日記", "当日", "後"]
+    assert far not in [near["diary"]["id"] for near in years[0]["diaries"]]
+    assert [near["diary"]["text"] for near in years[1]["diaries"]] == [f"7 月 {day} 日の日記" for day in (1, 2, 3)]
+    assert [near["diary"]["text"] for near in years[2]["diaries"]] == ["2023 年の半年後"]
+    assert [comment["id"] for comment in years[1]["diaries"][1]["diary"]["comments"]] == [book.comment_id]
+
+
+def test_list_nearby_diaries_does_not_show_sealed(shown, book):
+    now = datetime.now(JST)
+    add_diaries(book.user_id, (now + timedelta(days=1), "まだ届いていない"), written_at=now)
+    add_diaries(book.user_id, (now - timedelta(days=1), "昨日"))
+
+    years = shown(ListNearbyDiaries(book.user_id, now.date(), years=1))
+
+    assert [near["diary"]["text"] for near in years[0]["diaries"]] == ["昨日"]

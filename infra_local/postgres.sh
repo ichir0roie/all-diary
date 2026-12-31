@@ -12,10 +12,16 @@ password=diary
 
 if [ "${CLAUDE_CODE_REMOTE:-}" = true ]; then
   port=5432
+  export DEBIAN_FRONTEND=noninteractive
   if ! command -v pg_ctlcluster >/dev/null 2>&1; then
-    export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq >&2
     apt-get install -y -qq postgresql >&2
+  fi
+  # ベクトルの拡張(pgvector)は、入っている PostgreSQL のメジャーバージョンに合わせて入れる
+  major=$(pg_lsclusters -h | awk 'NR == 1 { print $1 }')
+  if [ ! -e "/usr/share/postgresql/$major/extension/vector.control" ]; then
+    apt-get update -qq >&2
+    apt-get install -y -qq "postgresql-$major-pgvector" >&2
   fi
   service postgresql start >&2
   psql_on() { runuser -u postgres -- psql -d "$1" -v ON_ERROR_STOP=1 -qtAc "$2"; }
@@ -23,11 +29,17 @@ if [ "${CLAUDE_CODE_REMOTE:-}" = true ]; then
 else
   port=55433
   container=diary-postgres
+  # postgres:18 にベクトルの拡張(pgvector)を足したイメージ
+  image=pgvector/pgvector:pg18
+  # 前のイメージで作ったコンテナは作り直す(中身はボリュームに残る)
+  if [ "$(docker container inspect -f '{{.Config.Image}}' "$container" 2>/dev/null || echo "$image")" != "$image" ]; then
+    docker rm -f "$container" >&2
+  fi
   if ! docker container inspect "$container" >/dev/null 2>&1; then
     docker run -d --name "$container" --restart unless-stopped \
       -e POSTGRES_USER="$user" -e POSTGRES_PASSWORD="$password" \
       -p "127.0.0.1:$port:5432" -v diary-postgres-data:/var/lib/postgresql \
-      postgres:18 >&2
+      "$image" >&2
   elif [ "$(docker container inspect -f '{{.State.Running}}' "$container")" != true ]; then
     docker start "$container" >&2
   fi
